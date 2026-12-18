@@ -59,6 +59,14 @@ body.guest #login h2{color:#fff}
 .stat:nth-child(2){border-color:#e8590c}.stat:nth-child(3){border-color:#f2c200}.stat:nth-child(4){border-color:#2563eb}.stat:nth-child(5){border-color:#067647}.stat:nth-child(6){border-color:#b42318}
 .bk:hover,.stat:hover{box-shadow:0 4px 12px #0b2a5b22}
 button:active{transform:scale(.98)}
+.gal{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+@media(min-width:700px){.gal{grid-template-columns:repeat(3,1fr)}}
+.gc{background:#fff;border-radius:12px;padding:8px;box-shadow:0 1px 4px #0001;cursor:pointer}
+.gi{aspect-ratio:4/3;border-radius:8px;background:#e6ebf5 center/cover;margin-bottom:6px}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:50;display:flex;align-items:center;justify-content:center}
+.lb img{max-width:96%;max-height:88%;border-radius:8px}
+.lb button{position:absolute;width:auto;background:rgba(255,255,255,.25);font-size:22px;padding:8px 14px}
+.lx{top:14px;right:14px}.lp,.ln{top:50%}.lp{left:10px}.ln{right:10px}
 @keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #view>*{animation:fi .25s ease}
 .tb{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border-radius:10px}
@@ -75,10 +83,9 @@ textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd
 <body>
 
 <section id="login" class="hide">
-  <div style="text-align:center"><img src="icon-192.png" width="64" height="64" alt="" style="border-radius:16px"></div>
   <h2>Farmhouse Booking Management</h2>
   <div class="card">
-    <input id="lu" placeholder="4-digit username (or admin email)" autocomplete="username" autocapitalize="none">
+    <img src="logo.png" alt="Athachi" style="display:block;margin:0 auto 12px;width:60%;max-width:220px"><input id="lu" placeholder="4-digit username (or admin email)" autocomplete="username" autocapitalize="none">
     <input id="lp" type="password" placeholder="Password" style="margin-top:10px" autocomplete="current-password">
     <button id="lb" style="margin-top:12px">Sign in</button>
     <p class="err" id="le"></p>
@@ -127,7 +134,7 @@ async function enter() {
   if (error || !data || !data.active) { await sb.auth.signOut(); return showLogin(error ? "Could not load profile: " + error.message : "Account not active. Contact the admin."); }
   me = data;
   document.body.classList.remove("guest"); $("#login").classList.add("hide"); $("#app").classList.remove("hide");
-  const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"]];
+  const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"],["galleries","Gallery"]];
   if (me.can_add) items.push(["add","Add Booking"]);
   if (me.role === "admin") items.push(["properties","Properties"],["users","Users & Permissions"],["reports","Reports"]);
   items.push(["settings","Settings"]);
@@ -141,7 +148,7 @@ async function enter() {
 const views = {};
 async function go(name) {
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.k === name));
-  $("#title").textContent = ({ add: "Add Booking", users: "Users & Permissions", detail: "Booking Details" }[name]) || name[0].toUpperCase() + name.slice(1);
+  $("#title").textContent = ({ add: "Add Booking", users: "Users & Permissions", detail: "Booking Details", galleries: "Gallery", gallery: "Property Photos" }[name]) || name[0].toUpperCase() + name.slice(1);
   $("#view").innerHTML = '<p style="text-align:center;color:var(--mut);padding:40px">Loading…</p>'; $("#view").onclick = null; $("#view").onchange = null;
   await (views[name] || views._soon)(name);
 }
@@ -205,7 +212,7 @@ views.detail = async () => {
     ${kv("Purpose of Visit", esc(b.purpose || "-"))}${kv("Total No. Visitors", b.total_visitors ?? "-")}${kv("Requirements", esc(b.requirements || "-"))}
     ${kv("Check-in", fmt(b.check_in))}${kv("Check-out", fmt(b.check_out))}${kv("Notes", esc(b.notes || "-"))}
     ${kv("Created", fmt(b.created_at) + " by " + esc(nm(b.created_by)))}${kv("Last modified", fmt(b.updated_at) + " by " + esc(nm(b.updated_by)))}
-    <div style="margin-top:12px">${can("can_edit") ? `<button class="alt" id="ed">Edit</button> ` : ""}${can("can_delete") ? `<button class="alt" id="dl" style="color:#b42318">Delete</button>` : ""}</div></div>
+    <div style="margin-top:12px"><button class="alt" id="ph">Property photos</button> ${can("can_edit") ? `<button class="alt" id="ed">Edit</button> ` : ""}${can("can_delete") ? `<button class="alt" id="dl" style="color:#b42318">Delete</button>` : ""}</div></div>
     ${can("can_view_stay") ? `<div class="card"><h3>Guest Arrival & Departure</h3><p><b>${st}</b></p>
       ${s?.arrived ? `<small>Arrived: ${fmt(s.arrival_at)}</small><br>` : ""}${s?.left_property ? `<small>Left: ${fmt(s.departure_at)}</small>` : ""}
       ${isAdmin ? `<div style="margin-top:10px"><label class="perm"><input type="checkbox" id="s_a" ${s?.arrived ? "checked" : ""}>Guest arrived</label><input id="s_at" type="datetime-local" value="${s?.arrival_at ? loc(s.arrival_at) : ""}">
@@ -216,6 +223,7 @@ views.detail = async () => {
       ${can("can_comment") ? `<input id="cm" placeholder="Write a comment"><button id="cmb" style="margin-top:8px">Add comment</button><p class="err" id="ce"></p>` : ""}</div>`;
   $("#back").onclick = () => go("dashboard");
   if ($("#ed")) $("#ed").onclick = () => { editB = b; go("add"); };
+  $("#ph").onclick = () => { galId = b.property_id; go("gallery"); };
   if ($("#dl")) $("#dl").onclick = async () => {
     if (!confirm("Delete this booking permanently?")) return;
     const { error } = await sb.from("bookings").delete().eq("id", b.id);
@@ -367,6 +375,79 @@ views.reports = async () => {
   ["rf", "rto", "rs"].forEach(i => $("#" + i).oninput = draw);
   $("#rx").onclick = csv;
   draw();
+};
+
+let galId = null;
+const BUCKET = "property-photos";
+const shrink = file => new Promise((res, rej) => {
+  const img = new Image(), u = URL.createObjectURL(file);
+  img.onload = () => {
+    const r = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+    c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    c.toBlob(b => { URL.revokeObjectURL(u); b ? res(b) : rej(new Error("Could not read the image")); }, "image/jpeg", 0.82);
+  };
+  img.onerror = () => rej(new Error("Unsupported image file")); img.src = u;
+});
+const signed = async paths => {
+  const m = {}; if (!paths.length) return m;
+  const { data } = await sb.storage.from(BUCKET).createSignedUrls(paths, 3600);
+  (data || []).forEach(x => { if (x.signedUrl) m[x.path] = x.signedUrl; }); return m;
+};
+
+views.galleries = async () => {
+  const [{ data: props }, { data: ph }] = await Promise.all([
+    sb.from("properties").select("id,name,cities(name)").order("name"),
+    sb.from("property_photos").select("property_id,path,created_at").order("created_at")]);
+  const first = {}, count = {};
+  (ph || []).forEach(x => { first[x.property_id] = first[x.property_id] || x.path; count[x.property_id] = (count[x.property_id] || 0) + 1; });
+  const url = await signed(Object.values(first));
+  $("#view").innerHTML = `<div class="gal">${(props || []).map(p => `<div class="gc" data-p="${p.id}"><div class="gi" style="${url[first[p.id]] ? `background-image:url('${url[first[p.id]]}')` : ""}"></div>
+    <b>${esc(p.name)}</b><br><small>${esc(p.cities?.name)} · ${pl(count[p.id] || 0, "photo")}</small></div>`).join("") || "<p>No properties yet.</p>"}</div>`;
+  $("#view").onclick = e => { const c = e.target.closest("[data-p]"); if (c) { galId = c.dataset.p; go("gallery"); } };
+};
+
+views.gallery = async () => {
+  const [{ data: p }, { data: ph }] = await Promise.all([
+    sb.from("properties").select("name,cities(name)").eq("id", galId).single(),
+    sb.from("property_photos").select("*").eq("property_id", galId).order("created_at")]);
+  const url = await signed((ph || []).map(x => x.path)), list = (ph || []).filter(x => url[x.path]), isA = me.role === "admin";
+  $("#view").innerHTML = `<div class="card"><button class="alt" id="gb">← Back</button><h3>${esc(p?.name)} <small>${esc(p?.cities?.name)}</small></h3>
+    ${isA ? `<b>Add photos</b><input id="gf" type="file" accept="image/*" multiple><p class="err" id="ge"></p>` : ""}</div>
+    <div class="gal">${list.map((x, i) => `<div class="gc" data-i="${i}"><div class="gi" style="background-image:url('${url[x.path]}')"></div>
+      ${isA ? `<button class="alt" data-del="${x.id}" data-path="${esc(x.path)}" style="color:#b42318">Delete</button>` : ""}</div>`).join("") || "<p>No photos yet.</p>"}</div>`;
+  const lightbox = i => {
+    let k = i; const o = document.createElement("div"); o.className = "lb";
+    const draw = () => { o.innerHTML = `<img src="${url[list[k].path]}" alt=""><button class="lx" data-a="x">✕</button>${list.length > 1 ? `<button class="lp" data-a="p">‹</button><button class="ln" data-a="n">›</button>` : ""}`; };
+    o.onclick = e => { const a = e.target.dataset.a;
+      if (a === "x" || e.target === o) return o.remove();
+      if (a === "p") k = (k + list.length - 1) % list.length; else if (a === "n") k = (k + 1) % list.length; else return;
+      draw(); };
+    draw(); document.body.appendChild(o);
+  };
+  $("#gb").onclick = () => go("galleries");
+  $("#view").onclick = async e => {
+    const d = e.target.dataset;
+    if (d.del) {
+      if (!confirm("Delete this photo?")) return;
+      await sb.storage.from(BUCKET).remove([d.path]);
+      const { error } = await sb.from("property_photos").delete().eq("id", d.del);
+      if (error) alert(error.message); else views.gallery(); return;
+    }
+    const c = e.target.closest("[data-i]"); if (c) lightbox(+c.dataset.i);
+  };
+  if ($("#gf")) $("#gf").onchange = async e => {
+    const files = [...e.target.files], m = $("#ge"); m.className = "err";
+    for (let i = 0; i < files.length; i++) {
+      m.textContent = `Uploading ${i + 1} of ${files.length}...`;
+      try {
+        const blob = await shrink(files[i]), path = `${galId}/${crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)}.jpg`;
+        const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" }); if (up.error) throw up.error;
+        const { error } = await sb.from("property_photos").insert({ property_id: galId, path }); if (error) throw error;
+      } catch (x) { m.textContent = "Upload failed: " + x.message; return; }
+    }
+    views.gallery();
+  };
 };
 
 views.properties = async () => {
