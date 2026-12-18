@@ -540,7 +540,7 @@ views.users = async () => {
     <b>${esc(r.username)}</b> ${esc(r.full_name)} <small>(${r.role}${r.active ? "" : ", inactive"})</small>
     <div>${PERMS.map(([k, l]) => box(`data-id="${r.id}" data-k="${k}"`, l, r[k], r.id === me.id ? "disabled" : "")).join("")}</div>
     <button class="alt" data-edit="${r.id}" data-un="${esc(r.username)}" data-fn="${esc(r.full_name)}">Edit details</button>
-    ${r.id === me.id ? "" : `<button class="alt" data-reset="${r.id}">Reset password</button> <button class="alt" data-act="${r.id}" data-on="${r.active}">${r.active ? "Deactivate" : "Activate"}</button> <button class="alt" data-del="${r.id}" style="color:#b42318">Delete</button>`}
+    ${r.id === me.id ? "" : `<button class="alt" data-reset="${r.id}">Reset password</button> <button class="alt" data-act="${r.id}" data-on="${r.active}">${r.active ? "Deactivate" : "Activate"}</button> <button class="alt" data-role="${r.id}" data-to="${r.role === "admin" ? "user" : "admin"}">${r.role === "admin" ? "Remove admin" : "Make admin"}</button> <button class="alt" data-del="${r.id}" style="color:#b42318">Delete</button>`}
   </div>`).join("")}</div>`;
 
   $("#nc").onclick = async () => {
@@ -571,6 +571,13 @@ views.users = async () => {
     if (t.dataset.del) {
       if (!confirm("Delete this user account permanently? Their past comments are kept.")) return;
       try { await callFn({ action: "delete", id: t.dataset.del }); views.users(); } catch (x) { alert(x.message); }
+    }
+    if (t.dataset.role) {
+      const to = t.dataset.to;
+      if (!confirm(to === "admin" ? "Give this user full admin access?" : "Remove admin access from this user?")) return;
+      const upd = to === "admin" ? { role: "admin", can_view: true, can_add: true, can_edit: true, can_delete: true, can_comment: true, can_view_stay: true } : { role: "user" };
+      const { error } = await sb.from("profiles").update(upd).eq("id", t.dataset.role);
+      if (error) alert(error.message); else views.users();
     }
     if (t.dataset.act) {
       const { error } = await sb.from("profiles").update({ active: t.dataset.on !== "true" }).eq("id", t.dataset.act);
