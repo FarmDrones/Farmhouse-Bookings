@@ -50,6 +50,17 @@ button{background:var(--navy);color:#fff;border:0}button.alt{background:#e6ebf5;
 .dc a{font-weight:700;color:var(--navy);cursor:pointer;display:block}
 .ev{display:block;font-size:11px;padding:2px 5px;border-radius:5px;margin-top:2px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .occ{background:#dbe7ff;color:#0b2a5b}
+.hero{border-radius:16px;overflow:hidden;color:#fff;padding:22px 20px;margin:12px 0;min-height:180px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;background:linear-gradient(180deg,rgba(11,42,91,.15),rgba(11,42,91,.88)),url(hero.jpg) center/cover}
+.hero h2{margin:0;font-size:24px}.hero small{opacity:.9}.hero p{margin:0;opacity:.95}
+.hero button{width:auto;background:#fff;color:var(--navy);font-weight:700;align-self:flex-start;margin-top:8px}
+body.guest{background:linear-gradient(rgba(11,42,91,.78),rgba(11,42,91,.92)),url(hero.jpg) center/cover fixed}
+body.guest #login h2{color:#fff}
+.stat{border-top:3px solid var(--navy)}
+.stat:nth-child(2){border-color:#e8590c}.stat:nth-child(3){border-color:#f2c200}.stat:nth-child(4){border-color:#2563eb}.stat:nth-child(5){border-color:#067647}.stat:nth-child(6){border-color:#b42318}
+.bk:hover,.stat:hover{box-shadow:0 4px 12px #0b2a5b22}
+button:active{transform:scale(.98)}
+@keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#view>*{animation:fi .25s ease}
 .tb{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border-radius:10px}
 .tb th,.tb td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left;white-space:nowrap}.tb th{background:#e6ebf5;color:var(--navy)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px}
@@ -64,6 +75,7 @@ textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd
 <body>
 
 <section id="login" class="hide">
+  <div style="text-align:center"><img src="icon-192.png" width="64" height="64" alt="" style="border-radius:16px"></div>
   <h2>Farmhouse Booking Management</h2>
   <div class="card">
     <input id="lu" placeholder="4-digit username (or admin email)" autocomplete="username" autocapitalize="none">
@@ -95,7 +107,7 @@ async function callFn(body) {
 }
 
 // ---------- login / session ----------
-function showLogin(msg) { $("#app").classList.add("hide"); $("#login").classList.remove("hide"); $("#le").textContent = msg || ""; }
+function showLogin(msg) { document.body.classList.add("guest"); $("#app").classList.add("hide"); $("#login").classList.remove("hide"); $("#le").textContent = msg || ""; }
 $("#lb").onclick = async () => {
   const u = $("#lu").value.trim(), p = $("#lp").value;
   const isEmail = u.includes("@");
@@ -114,7 +126,7 @@ async function enter() {
   const { data, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
   if (error || !data || !data.active) { await sb.auth.signOut(); return showLogin(error ? "Could not load profile: " + error.message : "Account not active. Contact the admin."); }
   me = data;
-  $("#login").classList.add("hide"); $("#app").classList.remove("hide");
+  document.body.classList.remove("guest"); $("#login").classList.add("hide"); $("#app").classList.remove("hide");
   const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"]];
   if (me.can_add) items.push(["add","Add Booking"]);
   if (me.role === "admin") items.push(["properties","Properties"],["users","Users & Permissions"],["reports","Reports"]);
@@ -130,10 +142,11 @@ const views = {};
 async function go(name) {
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.k === name));
   $("#title").textContent = ({ add: "Add Booking", users: "Users & Permissions", detail: "Booking Details" }[name]) || name[0].toUpperCase() + name.slice(1);
-  $("#view").innerHTML = ""; $("#view").onclick = null; $("#view").onchange = null;
+  $("#view").innerHTML = '<p style="text-align:center;color:var(--mut);padding:40px">Loading…</p>'; $("#view").onclick = null; $("#view").onchange = null;
   await (views[name] || views._soon)(name);
 }
 views._soon = () => { $("#view").innerHTML = `<div class="card">This section is built in the next part.</div>`; };
+const pl = (n, w) => (n ?? "-") + " " + w + (n === 1 ? "" : "s");
 const fmt = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const inR = (d, a, b) => { d = new Date(d); return d >= a && d < b; };
@@ -151,17 +164,21 @@ views.dashboard = async () => {
     ["Check-out today", live.filter(b => inR(b.check_out, t0, t1))], ["Check-out tomorrow", live.filter(b => inR(b.check_out, t1, t2))]].filter(([, a]) => a.length);
   const cls = b => inR(b.check_in, t0, t1) ? "today" : inR(b.check_in, t1, t2) ? "tom" : inR(b.check_in, t2, t8) ? "week" : "";
   const upc = live.filter(b => new Date(b.check_in) >= t0);
-  $("#view").innerHTML = `<div class="stats">${stats.map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>
+  $("#view").innerHTML = `<div class="hero"><small>${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</small>
+    <h2>${new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening"}, ${esc(me.full_name || me.username)}</h2>
+    <p>${pl(stats[1][1], "check-in")} · ${pl(stats[2][1], "check-out")} today</p>${can("can_add") ? `<button id="hb">+ New booking</button>` : ""}</div>
+    <div class="stats">${stats.map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>
     ${rem.length ? `<div class="card"><h3>Reminders</h3>${rem.map(([l, a]) => `<div class="row"><b>${l}:</b> ${a.map(b => esc(b.guest_name) + " (" + esc(b.properties?.name) + ")").join(", ")}</div>`).join("")}</div>` : ""}
     <h3>Upcoming Bookings</h3><input id="sq" placeholder="Search guest, property or city">
     <div id="ul"></div>`;
   const show = () => {
     const q = $("#sq").value.trim().toLowerCase(), list = q ? rows : upc;
     $("#ul").innerHTML = list.filter(b => [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q)).map(b => `<div class="bk ${cls(b)}" data-id="${b.id}" style="cursor:pointer">
-      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>${esc(b.guest_name)} · ${b.num_people ?? "-"} guests · ${b.num_rooms ?? "-"} rooms<br>
+      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br>
       <small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`).join("") || "<p>No bookings found.</p>";
   };
   $("#sq").oninput = show; show();
+  if ($("#hb")) $("#hb").onclick = () => go("add");
   $("#ul").onclick = e => { const c = e.target.closest(".bk"); if (c) { curId = c.dataset.id; go("detail"); } };
 };
 
@@ -239,7 +256,7 @@ views.bookings = async () => {
     <label>Check-in date</label><input id="d1" type="date"><label>Check-out date</label><input id="d2" type="date">
     <p id="cnt" style="color:var(--mut)"></p><div id="bl"></div>`;
   const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>
-    ${esc(b.guest_name)} · ${b.num_people ?? "-"} guests · ${b.num_rooms ?? "-"} rooms<br><small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`;
+    ${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br><small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`;
   const show = () => {
     const q = $("#q").value.trim().toLowerCase(), c = $("#qc").value, d1 = $("#d1").value, d2 = $("#d2").value;
     let list = rows.filter(F[cur]).filter(b => (!q || [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q))
