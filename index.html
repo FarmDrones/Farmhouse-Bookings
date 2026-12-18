@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Farmhouse Booking Management System</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bookings">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--navy:#0b2a5b;--bg:#f3f5f9;--ink:#1c2433;--mut:#6b7488}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 4px #0001;margin:12px 0}
+input,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd6e4;width:100%}
+button{background:var(--navy);color:#fff;border:0;cursor:pointer}
+button.alt{background:#e6ebf5;color:var(--navy);width:auto}
+header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 16px;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}
+header button{width:auto;background:#ffffff22}
+nav{display:none;background:#fff;padding:8px;border-bottom:1px solid #e3e8f2}
+nav.open{display:block}
+nav a{display:block;padding:12px;color:var(--navy);text-decoration:none;border-radius:8px;font-weight:600;cursor:pointer}
+nav a.on{background:#e6ebf5}
+main{max-width:900px;margin:auto;padding:4px 16px 40px}
+.err{color:#b42318;min-height:1.2em;margin:8px 0 0}
+.ok{color:#067647}
+.perm{display:inline-flex;gap:4px;align-items:center;margin:4px 10px 4px 0;font-size:13px}
+.perm input{width:auto}
+.row{padding:10px 0;border-bottom:1px solid #eef1f6}
+.hide{display:none!important}
+input,select,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd6e4;width:100%;background:#fff}
+button{background:var(--navy);color:#fff;border:0}button.alt{background:#e6ebf5;color:var(--navy);width:auto}
+.card input,.card select{margin-top:8px}.perm input{margin:0}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+@media(min-width:700px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 4px #0001}
+.stat b{display:block;font-size:26px;color:var(--navy)}.stat span{font-size:13px;color:var(--mut)}
+.bk{background:#fff;border-radius:12px;padding:12px;margin:8px 0;border-left:6px solid #cfd6e4;box-shadow:0 1px 4px #0001}
+.bk.today{border-color:#e8590c;background:#fff4ec}.bk.tom{border-color:#f2c200;background:#fffbe6}.bk.week{border-color:#2563eb}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.Confirmed{background:#d1fadf;color:#067647}.Pending{background:#fef0c7;color:#b54708}.Cancelled{background:#fee4e2;color:#b42318}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:10px}
+.dh{text-align:center;font-size:12px;color:var(--mut);padding:4px 0}
+.dc{background:#fff;border-radius:8px;min-height:84px;padding:3px;font-size:11px;overflow:hidden}
+.dc.off{opacity:.45}.dc.tod{outline:2px solid var(--navy)}
+.dc a{font-weight:700;color:var(--navy);cursor:pointer;display:block}
+.ev{display:block;font-size:11px;padding:2px 5px;border-radius:5px;margin-top:2px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.occ{background:#dbe7ff;color:#0b2a5b}
+.tb{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border-radius:10px}
+.tb th,.tb td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left;white-space:nowrap}.tb th{background:#e6ebf5;color:var(--navy)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px}
+.chip{width:auto;white-space:nowrap;background:#e6ebf5;color:var(--navy);border-radius:99px;padding:8px 14px}.chip.on{background:var(--navy);color:#fff}
+textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd6e4;width:100%;background:#fff;margin-top:8px}
+#view>input,#view>select{margin-top:8px}#view>label{display:block;margin-top:10px;font-size:13px;color:var(--mut)}
+#login{max-width:360px;margin:12vh auto;padding:0 16px}
+#login h2{color:var(--navy);text-align:center}
+@media(min-width:800px){nav{display:flex;flex-wrap:wrap;gap:4px}header .menu{display:none}}
+</style>
+</head>
+<body>
+
+<section id="login" class="hide">
+  <h2>Farmhouse Booking Management</h2>
+  <div class="card">
+    <input id="lu" placeholder="4-digit username (or admin email)" autocomplete="username" autocapitalize="none">
+    <input id="lp" type="password" placeholder="Password" style="margin-top:10px" autocomplete="current-password">
+    <button id="lb" style="margin-top:12px">Sign in</button>
+    <p class="err" id="le"></p>
+  </div>
+</section>
+
+<div id="app" class="hide">
+  <header><button class="menu" id="menu">☰</button><h1 id="title">Dashboard</h1><button id="out">Logout</button></header>
+  <nav id="nav"></nav>
+  <main id="view"></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const PERMS = [["can_view","View"],["can_add","Add"],["can_edit","Edit"],["can_delete","Delete"],["can_comment","Comment"],["can_view_stay","Arrival/Departure"]];
+let me = null;
+
+async function callFn(body) {
+  const { data, error } = await sb.functions.invoke(typeof ADMIN_FN !== "undefined" ? ADMIN_FN : "admin-users", { body });
+  if (error) { let m = error.message; try { m = (await error.context.json()).error || m; } catch {} throw new Error(m); }
+  return data;
+}
+
+// ---------- login / session ----------
+function showLogin(msg) { $("#app").classList.add("hide"); $("#login").classList.remove("hide"); $("#le").textContent = msg || ""; }
+$("#lb").onclick = async () => {
+  const u = $("#lu").value.trim(), p = $("#lp").value;
+  const isEmail = u.includes("@");
+  if (!isEmail && !/^[0-9]{4}$/.test(u)) return ($("#le").textContent = "Enter your 4-digit username");
+  $("#le").textContent = "Signing in...";
+  const { error } = await sb.auth.signInWithPassword({ email: isEmail ? u : `${u}@farmhouse.app`, password: p });
+  if (error) return ($("#le").textContent = error.message === "Invalid login credentials" ? "Wrong username or password" : "Login problem: " + error.message);
+  $("#lp").value = ""; enter();
+};
+$("#out").onclick = async () => { await sb.auth.signOut(); me = null; showLogin(); };
+$("#menu").onclick = () => $("#nav").classList.toggle("open");
+
+async function enter() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return showLogin();
+  const { data, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
+  if (error || !data || !data.active) { await sb.auth.signOut(); return showLogin(error ? "Could not load profile: " + error.message : "Account not active. Contact the admin."); }
+  me = data;
+  $("#login").classList.add("hide"); $("#app").classList.remove("hide");
+  const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"]];
+  if (me.can_add) items.push(["add","Add Booking"]);
+  if (me.role === "admin") items.push(["properties","Properties"],["users","Users & Permissions"],["reports","Reports"]);
+  items.push(["settings","Settings"]);
+  $("#nav").innerHTML = items.map(([k, l]) => `<a data-k="${k}">${l}</a>`).join("");
+  $("#nav").onclick = e => { const k = e.target.dataset.k; if (k) { go(k); $("#nav").classList.remove("open"); } };
+  go("dashboard");
+  checkReminders(); clearInterval(remT); remT = setInterval(checkReminders, 30 * 60 * 1000);
+}
+
+// ---------- views ----------
+const views = {};
+async function go(name) {
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.k === name));
+  $("#title").textContent = ({ add: "Add Booking", users: "Users & Permissions", detail: "Booking Details" }[name]) || name[0].toUpperCase() + name.slice(1);
+  $("#view").innerHTML = ""; $("#view").onclick = null; $("#view").onchange = null;
+  await (views[name] || views._soon)(name);
+}
+views._soon = () => { $("#view").innerHTML = `<div class="card">This section is built in the next part.</div>`; };
+const fmt = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const inR = (d, a, b) => { d = new Date(d); return d >= a && d < b; };
+
+views.dashboard = async () => {
+  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name)").order("check_in");
+  if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = addDays(t0, 1), t2 = addDays(t0, 2), t8 = addDays(t0, 8);
+  const live = rows.filter(b => b.status !== "Cancelled");
+  const occ = live.filter(b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now);
+  const stats = [["Total Bookings", rows.length], ["Today's Check-ins", live.filter(b => inR(b.check_in, t0, t1)).length],
+    ["Today's Check-outs", live.filter(b => inR(b.check_out, t0, t1)).length], ["Upcoming Bookings", live.filter(b => new Date(b.check_in) > now).length],
+    ["Occupied Properties", new Set(occ.map(b => b.property_id)).size], ["Cancelled Bookings", rows.length - live.length]];
+  const rem = [["Check-in today", live.filter(b => inR(b.check_in, t0, t1))], ["Check-in tomorrow", live.filter(b => inR(b.check_in, t1, t2))],
+    ["Check-out today", live.filter(b => inR(b.check_out, t0, t1))], ["Check-out tomorrow", live.filter(b => inR(b.check_out, t1, t2))]].filter(([, a]) => a.length);
+  const cls = b => inR(b.check_in, t0, t1) ? "today" : inR(b.check_in, t1, t2) ? "tom" : inR(b.check_in, t2, t8) ? "week" : "";
+  const upc = live.filter(b => new Date(b.check_in) >= t0);
+  $("#view").innerHTML = `<div class="stats">${stats.map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>
+    ${rem.length ? `<div class="card"><h3>Reminders</h3>${rem.map(([l, a]) => `<div class="row"><b>${l}:</b> ${a.map(b => esc(b.guest_name) + " (" + esc(b.properties?.name) + ")").join(", ")}</div>`).join("")}</div>` : ""}
+    <h3>Upcoming Bookings</h3><input id="sq" placeholder="Search guest, property or city">
+    <div id="ul"></div>`;
+  const show = () => {
+    const q = $("#sq").value.trim().toLowerCase(), list = q ? rows : upc;
+    $("#ul").innerHTML = list.filter(b => [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q)).map(b => `<div class="bk ${cls(b)}" data-id="${b.id}" style="cursor:pointer">
+      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>${esc(b.guest_name)} · ${b.num_people ?? "-"} guests · ${b.num_rooms ?? "-"} rooms<br>
+      <small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`).join("") || "<p>No bookings found.</p>";
+  };
+  $("#sq").oninput = show; show();
+  $("#ul").onclick = e => { const c = e.target.closest(".bk"); if (c) { curId = c.dataset.id; go("detail"); } };
+};
+
+let curId = null, editB = null;
+const can = k => me.role === "admin" || me[k];
+const loc = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+
+views.detail = async () => {
+  const { data: b, error } = await sb.from("bookings").select("*, properties(name,category,address), cities(name), booking_stay(*), comments(id,body,created_at,profiles(username,full_name))").eq("id", curId).single();
+  if (error || !b) { $("#view").innerHTML = `<div class="card err">${esc(error?.message || "Booking not found")}</div>`; return; }
+  const s = Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
+  const ids = [b.created_by, b.updated_by].filter(Boolean);
+  const { data: pp } = await sb.from("profiles").select("id,username").in("id", ids);
+  const nm = id => pp?.find(p => p.id === id)?.username || "-";
+  const kv = (k, v) => `<div class="row"><small>${k}</small><br>${v}</div>`;
+  const st = s?.left_property ? "Guest Checked Out" : s?.arrived ? "Guest Currently Staying" : "Not Arrived";
+  const cms = (b.comments || []).sort((x, y) => new Date(x.created_at) - new Date(y.created_at));
+  const isAdmin = me.role === "admin";
+  let hist = [];
+  if (isAdmin) hist = (await sb.from("activity_log").select("*").eq("table_name", "booking_stay").eq("record_id", b.id).order("created_at", { ascending: false })).data || [];
+  $("#view").innerHTML = `<div class="card"><button class="alt" id="back">← Back</button><h3>${esc(b.heading)} <span class="tag ${b.status}">${b.status}</span></h3>
+    ${kv("Property", esc(b.properties?.name) + " (" + esc(b.properties?.category) + ")")}${kv("City", esc(b.cities?.name))}${kv("Guest", esc(b.guest_name))}
+    ${kv("People / Rooms", (b.num_people ?? "-") + " / " + (b.num_rooms ?? "-"))}${kv("Food", esc(b.food || "-"))}${kv("Alcohol", b.alcohol ? "YES" : "NO")}
+    ${kv("Purpose of Visit", esc(b.purpose || "-"))}${kv("Total No. Visitors", b.total_visitors ?? "-")}${kv("Requirements", esc(b.requirements || "-"))}
+    ${kv("Check-in", fmt(b.check_in))}${kv("Check-out", fmt(b.check_out))}${kv("Notes", esc(b.notes || "-"))}
+    ${kv("Created", fmt(b.created_at) + " by " + esc(nm(b.created_by)))}${kv("Last modified", fmt(b.updated_at) + " by " + esc(nm(b.updated_by)))}
+    <div style="margin-top:12px">${can("can_edit") ? `<button class="alt" id="ed">Edit</button> ` : ""}${can("can_delete") ? `<button class="alt" id="dl" style="color:#b42318">Delete</button>` : ""}</div></div>
+    ${can("can_view_stay") ? `<div class="card"><h3>Guest Arrival & Departure</h3><p><b>${st}</b></p>
+      ${s?.arrived ? `<small>Arrived: ${fmt(s.arrival_at)}</small><br>` : ""}${s?.left_property ? `<small>Left: ${fmt(s.departure_at)}</small>` : ""}
+      ${isAdmin ? `<div style="margin-top:10px"><label class="perm"><input type="checkbox" id="s_a" ${s?.arrived ? "checked" : ""}>Guest arrived</label><input id="s_at" type="datetime-local" value="${s?.arrival_at ? loc(s.arrival_at) : ""}">
+        <label class="perm" style="margin-top:8px"><input type="checkbox" id="s_l" ${s?.left_property ? "checked" : ""}>Guest left property</label><input id="s_dt" type="datetime-local" value="${s?.departure_at ? loc(s.departure_at) : ""}">
+        <button id="s_save" style="margin-top:10px">Save arrival/departure</button><p class="err" id="s_e"></p></div>
+        ${hist.length ? `<h4>History</h4>` + hist.map(h => `<div class="row"><small>${fmt(h.created_at)}</small><br>Arrived ${h.details.arrived ? "YES" + (h.details.arrival_at ? " " + fmt(h.details.arrival_at) : "") : "NO"} · Left ${h.details.left_property ? "YES" + (h.details.departure_at ? " " + fmt(h.details.departure_at) : "") : "NO"}</div>`).join("") : ""}` : ""}</div>` : ""}
+    <div class="card"><h3>Comments</h3>${cms.map(c => `<div class="row">${esc(c.body)}<br><small>${esc(c.profiles?.full_name || c.profiles?.username || "deleted user")} · ${fmt(c.created_at)}</small></div>`).join("") || "<p>No comments yet.</p>"}
+      ${can("can_comment") ? `<input id="cm" placeholder="Write a comment"><button id="cmb" style="margin-top:8px">Add comment</button><p class="err" id="ce"></p>` : ""}</div>`;
+  $("#back").onclick = () => go("dashboard");
+  if ($("#ed")) $("#ed").onclick = () => { editB = b; go("add"); };
+  if ($("#dl")) $("#dl").onclick = async () => {
+    if (!confirm("Delete this booking permanently?")) return;
+    const { error } = await sb.from("bookings").delete().eq("id", b.id);
+    if (error) alert(error.message); else go("dashboard");
+  };
+  if ($("#cmb")) $("#cmb").onclick = async () => {
+    const t = $("#cm").value.trim(); if (!t) return;
+    const { error } = await sb.from("comments").insert({ booking_id: b.id, body: t });
+    if (error) $("#ce").textContent = error.message; else views.detail();
+  };
+  if ($("#s_save")) $("#s_save").onclick = async () => {
+    const a = $("#s_a").checked, l = $("#s_l").checked, now = new Date().toISOString();
+    const row = { booking_id: b.id, arrived: a, arrival_at: a ? ($("#s_at").value ? new Date($("#s_at").value).toISOString() : now) : null,
+      left_property: l, departure_at: l ? ($("#s_dt").value ? new Date($("#s_dt").value).toISOString() : now) : null };
+    const { error } = await sb.from("booking_stay").upsert(row, { onConflict: "booking_id" });
+    if (error) $("#s_e").textContent = error.message; else views.detail();
+  };
+};
+
+views.bookings = async () => {
+  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name)").order("check_in");
+  if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = addDays(t0, 1);
+  const F = {
+    "All": () => true,
+    "Today's": b => b.status !== "Cancelled" && new Date(b.check_in) < t1 && new Date(b.check_out) >= t0,
+    "Upcoming": b => b.status !== "Cancelled" && new Date(b.check_in) > now,
+    "Current Stays": b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now,
+    "Completed": b => b.status !== "Cancelled" && new Date(b.check_out) < now,
+    "Cancelled": b => b.status === "Cancelled",
+    "Pending": b => b.status === "Pending"
+  };
+  let cur = "All";
+  const cities = [...new Set(rows.map(b => b.cities?.name).filter(Boolean))].sort();
+  $("#view").innerHTML = `<div class="chips" id="ch">${Object.keys(F).map(k => `<button class="chip${k === cur ? " on" : ""}" data-f="${k}">${k}</button>`).join("")}</div>
+    <input id="q" placeholder="Search guest, property or city">
+    <select id="qc"><option value="">All cities</option>${cities.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+    <label>Check-in date</label><input id="d1" type="date"><label>Check-out date</label><input id="d2" type="date">
+    <p id="cnt" style="color:var(--mut)"></p><div id="bl"></div>`;
+  const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>
+    ${esc(b.guest_name)} · ${b.num_people ?? "-"} guests · ${b.num_rooms ?? "-"} rooms<br><small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`;
+  const show = () => {
+    const q = $("#q").value.trim().toLowerCase(), c = $("#qc").value, d1 = $("#d1").value, d2 = $("#d2").value;
+    let list = rows.filter(F[cur]).filter(b => (!q || [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q))
+      && (!c || b.cities?.name === c) && (!d1 || loc(b.check_in).slice(0, 10) === d1) && (!d2 || loc(b.check_out).slice(0, 10) === d2));
+    if (["All", "Completed", "Cancelled"].includes(cur)) list = list.reverse();
+    $("#cnt").textContent = list.length + (list.length === 1 ? " booking" : " bookings");
+    $("#bl").innerHTML = list.map(card).join("") || "<p>No bookings found.</p>";
+  };
+  $("#ch").onclick = e => { const f = e.target.dataset.f; if (!f) return; cur = f; document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.dataset.f === f)); show(); };
+  ["q", "qc", "d1", "d2"].forEach(i => $("#" + i).oninput = show);
+  $("#bl").onclick = e => { const c = e.target.closest(".bk"); if (c) { curId = c.dataset.id; go("detail"); } };
+  show();
+};
+
+views.calendar = async () => {
+  const [{ data: rows, error }, { data: cities }, { data: props }] = await Promise.all([
+    sb.from("bookings").select("*, properties(name), cities(name)").order("check_in"),
+    sb.from("cities").select("id,name").order("name"), sb.from("properties").select("id,name").order("name")]);
+  if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  let mode = "month", cur = sod(now);
+  const evClass = b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now ? "occ" : b.status;
+  const onDay = (b, d) => new Date(b.check_in) < addDays(d, 1) && new Date(b.check_out) > d;
+  const ev = b => `<span class="ev ${evClass(b)}" data-id="${b.id}">${esc(b.properties?.name)} · ${esc(b.guest_name)}</span>`;
+  const evL = b => `<div class="ev ${evClass(b)}" data-id="${b.id}" style="white-space:normal;font-size:14px;padding:8px;margin-top:8px"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)}<br>${esc(b.guest_name)}<br><small>In ${fmt(b.check_in)}<br>Out ${fmt(b.check_out)}</small></div>`;
+  const sync = () => document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.dataset.m === mode));
+  const short = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  $("#view").innerHTML = `<div class="chips">${["month", "week", "day"].map(m => `<button class="chip${m === mode ? " on" : ""}" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div>
+    <div style="display:flex;gap:8px;align-items:center"><button class="alt" id="cp">‹</button><b id="ct" style="flex:1;text-align:center"></b><button class="alt" id="cn">›</button><button class="alt" id="ctd">Today</button></div>
+    <select id="fc"><option value="">All cities</option>${(cities || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+    <select id="fp"><option value="">All villas / flats / rooms</option>${(props || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
+    <select id="fs"><option value="">All statuses</option><option>Confirmed</option><option>Pending</option><option>Cancelled</option></select>
+    <p><span class="ev Confirmed" style="display:inline-block">Confirmed</span> <span class="ev Pending" style="display:inline-block">Pending</span> <span class="ev Cancelled" style="display:inline-block">Cancelled</span> <span class="ev occ" style="display:inline-block">Currently occupied</span></p>
+    <div id="cb"></div>`;
+  const draw = () => {
+    const list = rows.filter(b => (!$("#fc").value || b.city_id === $("#fc").value) && (!$("#fp").value || b.property_id === $("#fp").value) && (!$("#fs").value || b.status === $("#fs").value));
+    let html = "", title = "";
+    if (mode === "month") {
+      const first = new Date(cur.getFullYear(), cur.getMonth(), 1), start = addDays(first, -first.getDay());
+      title = first.toLocaleString("en-IN", { month: "long", year: "numeric" });
+      html = `<div class="cal">${"SMTWTFS".split("").map(d => `<div class="dh">${d}</div>`).join("")}`;
+      for (let i = 0; i < 42; i++) {
+        const d = addDays(start, i), evs = list.filter(b => onDay(b, d));
+        html += `<div class="dc${d.getMonth() !== first.getMonth() ? " off" : ""}${+d === +sod(now) ? " tod" : ""}"><a data-day="${+d}">${d.getDate()}</a>${evs.slice(0, 3).map(ev).join("")}${evs.length > 3 ? `<small>+${evs.length - 3} more</small>` : ""}</div>`;
+      }
+      html += "</div>";
+    } else {
+      const days = mode === "week" ? Array.from({ length: 7 }, (_, i) => addDays(addDays(cur, -cur.getDay()), i)) : [cur];
+      title = mode === "week" ? short(days[0]) + " – " + short(days[6]) : cur.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      html = days.map(d => { const evs = list.filter(b => onDay(b, d)); return `<div class="card"><b>${d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</b>${evs.map(evL).join("") || "<br><small>No bookings</small>"}</div>`; }).join("");
+    }
+    $("#ct").textContent = title; $("#cb").innerHTML = html;
+  };
+  const step = n => { cur = mode === "month" ? new Date(cur.getFullYear(), cur.getMonth() + n, 1) : addDays(cur, n * (mode === "week" ? 7 : 1)); draw(); };
+  $("#cp").onclick = () => step(-1); $("#cn").onclick = () => step(1); $("#ctd").onclick = () => { cur = sod(now); draw(); };
+  ["fc", "fp", "fs"].forEach(i => $("#" + i).onchange = draw);
+  $("#view").onclick = e => {
+    const t = e.target, id = t.closest("[data-id]")?.dataset.id;
+    if (t.dataset.m) { mode = t.dataset.m; sync(); draw(); }
+    else if (id) { curId = id; go("detail"); }
+    else if (t.dataset.day) { cur = new Date(+t.dataset.day); mode = "day"; sync(); draw(); }
+  };
+  draw();
+};
+
+views.reports = async () => {
+  if (me.role !== "admin") { $("#view").innerHTML = `<div class="card">Reports are available to admins only.</div>`; return; }
+  const [{ data: bk, error }, { data: pr }] = await Promise.all([
+    sb.from("bookings").select("*, properties(name,category), cities(name), booking_stay(*)").order("check_in", { ascending: false }),
+    sb.from("profiles").select("id,username")]);
+  if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  const now = new Date(), who = id => pr?.find(p => p.id === id)?.username || "-";
+  const stayOf = b => Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
+  const sel = { "All Bookings": () => true, "Completed Stays": b => b.status !== "Cancelled" && (stayOf(b)?.left_property || new Date(b.check_out) < now), "Cancelled": b => b.status === "Cancelled" };
+  const tabs = ["All Bookings", "Completed Stays", "Cancelled", "Arrival / Departure", "User Activity"];
+  let tab = tabs[0], cur = { name: "", head: [], rows: [] };
+  const safe = v => /^[=+\-@]/.test(String(v ?? "")) ? "'" + v : (v ?? "");
+  const csv = () => {
+    const q = v => `"${String(safe(v)).replace(/"/g, '""')}"`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + [cur.head, ...cur.rows].map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = cur.name + "-" + new Date().toISOString().slice(0, 10) + ".csv"; a.click();
+  };
+  $("#view").innerHTML = `<div class="chips" id="rt">${tabs.map(t => `<button class="chip${t === tab ? " on" : ""}" data-t="${t}">${t}</button>`).join("")}</div>
+    <label>From (check-in date)</label><input id="rf" type="date"><label>To (check-in date)</label><input id="rto" type="date">
+    <select id="rs"><option value="">All statuses</option><option>Confirmed</option><option>Pending</option><option>Cancelled</option></select>
+    <p><button id="rx">Export CSV (opens in Excel)</button></p><p id="rc" style="color:var(--mut)"></p><div id="rb" style="overflow-x:auto"></div>`;
+  const draw = async () => {
+    const f = $("#rf").value, t = $("#rto").value, s = $("#rs").value;
+    const list = bk.filter(b => (!s || b.status === s) && (!f || loc(b.check_in).slice(0, 10) >= f) && (!t || loc(b.check_in).slice(0, 10) <= t));
+    if (sel[tab]) {
+      cur = { head: ["Property", "Category", "City", "Guest", "Check-in", "Check-out", "People", "Rooms", "Visitors", "Purpose", "Food", "Alcohol", "Requirements", "Status", "Created", "Created by", "Last modified", "Modified by"],
+        rows: list.filter(sel[tab]).map(b => [b.properties?.name, b.properties?.category, b.cities?.name, b.guest_name, fmt(b.check_in), fmt(b.check_out), b.num_people, b.num_rooms, b.total_visitors, b.purpose, b.food, b.alcohol ? "YES" : "NO", b.requirements, b.status, fmt(b.created_at), who(b.created_by), fmt(b.updated_at), who(b.updated_by)]) };
+    } else if (tab === "Arrival / Departure") {
+      cur = { head: ["Property", "Guest", "Check-in", "Check-out", "Arrived", "Actual arrival", "Left", "Actual departure", "Updated by", "Updated at"],
+        rows: list.filter(stayOf).map(b => { const x = stayOf(b); return [b.properties?.name, b.guest_name, fmt(b.check_in), fmt(b.check_out), x.arrived ? "YES" : "NO", x.arrival_at ? fmt(x.arrival_at) : "", x.left_property ? "YES" : "NO", x.departure_at ? fmt(x.departure_at) : "", who(x.updated_by), fmt(x.updated_at)]; }) };
+    } else {
+      const { data: lg } = await sb.from("activity_log").select("*").order("created_at", { ascending: false }).limit(300);
+      const nice = { bookings: "Booking", booking_stay: "Arrival/Departure", comments: "Comment", properties: "Property", profiles: "User" };
+      cur = { head: ["When", "User", "Action", "Item", "Details"], rows: (lg || []).map(l => [fmt(l.created_at), who(l.user_id), l.action, nice[l.table_name] || l.table_name,
+        l.details?.body || l.details?.guest_name || bk.find(b => b.id === l.record_id)?.guest_name || l.details?.name || l.details?.username || ""]) };
+    }
+    cur.name = tab.toLowerCase().replace(/[^a-z]+/g, "-");
+    $("#rc").textContent = cur.rows.length + " rows" + (tab === "User Activity" ? " (latest 300; date and status filters don't apply)" : "");
+    $("#rb").innerHTML = `<table class="tb"><tr>${cur.head.map(h => `<th>${h}</th>`).join("")}</tr>${cur.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+  };
+  $("#rt").onclick = e => { const t = e.target.dataset.t; if (!t) return; tab = t; document.querySelectorAll("#rt .chip").forEach(x => x.classList.toggle("on", x.dataset.t === t)); draw(); };
+  ["rf", "rto", "rs"].forEach(i => $("#" + i).oninput = draw);
+  $("#rx").onclick = csv;
+  draw();
+};
+
+views.properties = async () => {
+  const [{ data: cities }, { data: props }] = await Promise.all([sb.from("cities").select("*").order("name"), sb.from("properties").select("*, cities(name)").order("name")]);
+  $("#view").innerHTML = `<div class="card"><h3>Cities</h3><input id="cn" placeholder="City name"><button id="cb" style="margin-top:8px">Add city</button>
+    ${(cities || []).map(c => `<div class="row">${esc(c.name)} <button class="alt" data-delc="${c.id}">Delete</button></div>`).join("")}</div>
+    <div class="card"><h3>Add property / room</h3><input id="pn" placeholder="Name (villa, flat or room)">
+    <select id="pc"><option>Villa</option><option>Flat</option><option>Individual Room</option></select>
+    <select id="pci">${(cities || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+    <input id="pa" placeholder="Address (optional)"><input id="pr" type="number" placeholder="No. of rooms (optional)"><input id="pt" placeholder="Notes (optional)">
+    <button id="pb" style="margin-top:8px">Save property</button><p class="err" id="pe"></p></div>
+    <div class="card"><h3>Properties</h3>${(props || []).map(p => `<div class="row"><b>${esc(p.name)}</b> <small>${esc(p.category)} · ${esc(p.cities?.name)}</small> <button class="alt" data-delp="${p.id}">Delete</button></div>`).join("")}</div>`;
+  const done = (error, m) => error ? ($("#pe").textContent = m || error.message) : views.properties();
+  $("#cb").onclick = async () => { const n = $("#cn").value.trim(); if (n) { const { error } = await sb.from("cities").insert({ name: n }); done(error); } };
+  $("#pb").onclick = async () => {
+    const n = $("#pn").value.trim(); if (!n || !$("#pci").value) return ($("#pe").textContent = "Enter a name and add a city first");
+    const { error } = await sb.from("properties").insert({ name: n, category: $("#pc").value, city_id: $("#pci").value, address: $("#pa").value || null, num_rooms: +$("#pr").value || null, notes: $("#pt").value || null });
+    done(error);
+  };
+  $("#view").onclick = async e => {
+    const d = e.target.dataset; if (!d.delc && !d.delp) return;
+    if (!confirm("Delete this? This cannot be undone.")) return;
+    const { error } = d.delc ? await sb.from("cities").delete().eq("id", d.delc) : await sb.from("properties").delete().eq("id", d.delp);
+    if (error) alert("Cannot delete: it is still used by other records."); else views.properties();
+  };
+};
+
+views.add = async () => {
+  const eb = editB; editB = null;
+  const { data: props } = await sb.from("properties").select("id,name,category,cities(name)").order("name");
+  if (!props || !props.length) { $("#view").innerHTML = `<div class="card">An admin must add a city and a property first (Properties menu).</div>`; return; }
+  const L = (t, h) => `<label style="display:block;margin-top:12px;font-weight:600;font-size:14px">${t}${h}</label>`;
+  $("#view").innerHTML = `<div class="card">${me.role === "admin" ? L("Booking heading (admin only)", `<input id="b_h" maxlength="150">`) : `<h3>${esc(eb?.heading || "As Per Raju Sir Advice")}</h3>`}
+    ${L("Stay Booking", `<select id="b_p">${props.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.category)})</option>`).join("")}</select>`)}
+    ${L("Location (from property)", `<input id="b_c" disabled>`)}
+    ${L("Check-in date & time", `<input id="b_in" type="datetime-local">`)}${L("Check-out date & time", `<input id="b_out" type="datetime-local">`)}
+    ${L("Guest name", `<input id="b_g" maxlength="100">`)}${L("No. of people", `<input id="b_n" type="number" min="1">`)}${L("No. of rooms", `<input id="b_r" type="number" min="1">`)}
+    ${L("Food", `<input id="b_f" placeholder="e.g. breakfast, veg dinner">`)}${L("Alcohol", `<select id="b_a"><option>NO</option><option>YES</option></select>`)}
+    ${L("Purpose of Visit", `<input id="b_pv" placeholder="e.g. family function, official stay">`)}${L("Total No. Visitors", `<input id="b_tv" type="number" min="1">`)}
+    ${L("Requirements", `<textarea id="b_rq" rows="3" placeholder="Any special requirements"></textarea>`)}
+    ${L("Additional notes", `<input id="b_t">`)}${L("Booking status", `<select id="b_s"><option>Pending</option><option>Confirmed</option><option>Cancelled</option></select>`)}
+    <button id="bs" style="margin-top:14px">Save Booking</button><button class="alt" id="bx" style="margin-top:8px;width:100%">Cancel</button><p class="err" id="be"></p></div>`;
+  const setC = () => { $("#b_c").value = props.find(x => x.id === $("#b_p").value)?.cities?.name || ""; };
+  $("#b_p").onchange = setC; setC();
+  if ($("#b_h")) $("#b_h").value = eb?.heading || "As Per Raju Sir Advice";
+  if (eb) {
+    $("#b_p").value = eb.property_id; setC(); $("#b_in").value = loc(eb.check_in); $("#b_out").value = loc(eb.check_out); $("#b_g").value = eb.guest_name;
+    $("#b_n").value = eb.num_people ?? ""; $("#b_r").value = eb.num_rooms ?? ""; $("#b_f").value = eb.food || ""; $("#b_a").value = eb.alcohol ? "YES" : "NO";
+    $("#b_t").value = eb.notes || ""; $("#b_pv").value = eb.purpose || ""; $("#b_tv").value = eb.total_visitors ?? ""; $("#b_rq").value = eb.requirements || ""; $("#b_s").value = eb.status; $("#bs").textContent = "Update Booking";
+  }
+  $("#bx").onclick = () => go("dashboard");
+  $("#bs").onclick = async () => {
+    const ci = $("#b_in").value, co = $("#b_out").value, g = $("#b_g").value.trim(), m = $("#be");
+    if (!g || !ci || !co) return (m.textContent = "Guest name, check-in and check-out are required");
+    if (new Date(co) <= new Date(ci)) return (m.textContent = "Check-out must be after check-in");
+    const payload = { ...(me.role === "admin" && $("#b_h") ? { heading: $("#b_h").value.trim() || "As Per Raju Sir Advice" } : {}), property_id: $("#b_p").value, check_in: new Date(ci).toISOString(), check_out: new Date(co).toISOString(), guest_name: g,
+      num_people: +$("#b_n").value || null, num_rooms: +$("#b_r").value || null, food: $("#b_f").value || null, alcohol: $("#b_a").value === "YES", notes: $("#b_t").value || null, purpose: $("#b_pv").value.trim() || null, total_visitors: +$("#b_tv").value || null, requirements: $("#b_rq").value.trim() || null, status: $("#b_s").value };
+    const { error } = await (eb ? sb.from("bookings").update(payload).eq("id", eb.id) : sb.from("bookings").insert(payload));
+    if (error) return (m.textContent = error.message.includes("no_overlap") ? "This property already has a confirmed booking in that period" : error.message);
+    go("dashboard");
+  };
+};
+
+views.settings = () => {
+  $("#view").innerHTML = `<div class="card"><h3>Change password</h3>
+    <input id="p1" type="password" placeholder="New password (min 6)"><input id="p2" type="password" placeholder="Repeat new password" style="margin-top:8px">
+    <button id="pb" style="margin-top:10px">Update password</button><p class="err" id="pe"></p></div>`;
+  $("#pb").onclick = async () => {
+    const a = $("#p1").value, b = $("#p2").value, m = $("#pe");
+    m.className = "err";
+    if (a.length < 6) return (m.textContent = "At least 6 characters");
+    if (a !== b) return (m.textContent = "Passwords do not match");
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return (m.textContent = error.message);
+    m.className = "err ok"; m.textContent = "Password updated";
+  };
+};
+
+views.users = async () => {
+  const { data: rows } = await sb.from("profiles").select("*").order("username");
+  const box = (id, k, on, extra = "") => `<label class="perm"><input type="checkbox" ${id} ${on ? "checked" : ""} ${extra}>${k}</label>`;
+  $("#view").innerHTML = `
+  <div class="card"><h3>Add user</h3>
+    <input id="nu" placeholder="4-digit username" inputmode="numeric" maxlength="4">
+    <input id="nn" placeholder="Full name" style="margin-top:8px">
+    <input id="np" placeholder="Initial password (min 6)" style="margin-top:8px">
+    <div style="margin:10px 0">${PERMS.map(([k, l]) => box(`id="n_${k}"`, l, k === "can_view" || k === "can_view_stay")).join("")}</div>
+    <button id="nc">Create user</button><p class="err" id="ne"></p></div>
+  <div class="card"><h3>Users</h3>${(rows || []).map(r => `<div class="row">
+    <b>${esc(r.username)}</b> ${esc(r.full_name)} <small>(${r.role}${r.active ? "" : ", inactive"})</small>
+    <div>${PERMS.map(([k, l]) => box(`data-id="${r.id}" data-k="${k}"`, l, r[k], r.id === me.id ? "disabled" : "")).join("")}</div>
+    <button class="alt" data-edit="${r.id}" data-un="${esc(r.username)}" data-fn="${esc(r.full_name)}">Edit details</button>
+    ${r.id === me.id ? "" : `<button class="alt" data-reset="${r.id}">Reset password</button> <button class="alt" data-act="${r.id}" data-on="${r.active}">${r.active ? "Deactivate" : "Activate"}</button> <button class="alt" data-del="${r.id}" style="color:#b42318">Delete</button>`}
+  </div>`).join("")}</div>`;
+
+  $("#nc").onclick = async () => {
+    const perms = {}; PERMS.forEach(([k]) => perms[k] = $("#n_" + k).checked);
+    $("#ne").className = "err"; $("#ne").textContent = "Creating...";
+    try {
+      await callFn({ action: "create", username: $("#nu").value.trim(), full_name: $("#nn").value.trim(), password: $("#np").value, perms });
+      views.users();
+    } catch (e) { $("#ne").textContent = e.message; }
+  };
+  $("#view").onchange = async e => {
+    const t = e.target; if (!t.dataset.k) return;
+    const { error } = await sb.from("profiles").update({ [t.dataset.k]: t.checked }).eq("id", t.dataset.id);
+    if (error) { alert(error.message); t.checked = !t.checked; }
+  };
+  $("#view").onclick = async e => {
+    const t = e.target;
+    if (t.dataset.reset) {
+      const p = prompt("New password for this user (min 6 characters):");
+      if (!p) return;
+      try { await callFn({ action: "reset", id: t.dataset.reset, password: p }); alert("Password reset"); } catch (x) { alert(x.message); }
+    }
+    if (t.dataset.edit) {
+      const fn = prompt("Full name:", t.dataset.fn || ""); if (fn === null) return;
+      const un = prompt("4-digit username:", t.dataset.un); if (un === null) return;
+      try { await callFn({ action: "update", id: t.dataset.edit, full_name: fn.trim(), username: un.trim() }); views.users(); } catch (x) { alert(x.message); }
+    }
+    if (t.dataset.del) {
+      if (!confirm("Delete this user account permanently? Their past comments are kept.")) return;
+      try { await callFn({ action: "delete", id: t.dataset.del }); views.users(); } catch (x) { alert(x.message); }
+    }
+    if (t.dataset.act) {
+      const { error } = await sb.from("profiles").update({ active: t.dataset.on !== "true" }).eq("id", t.dataset.act);
+      if (error) alert(error.message); else views.users();
+    }
+  };
+};
+
+// ---------- notifications ----------
+let remT = null;
+const notifOK = () => "Notification" in window && Notification.permission === "granted";
+async function notify(title, body, tag) {
+  try {
+    const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg && reg.showNotification) return await reg.showNotification(title, { body, tag, icon: "icon-192.png" });
+    new Notification(title, { body, tag });
+  } catch (e) {}
+}
+async function checkReminders() {
+  if (!notifOK() || !me || !can("can_view")) return;
+  const { data } = await sb.from("bookings").select("id,guest_name,check_in,check_out,properties(name)").neq("status", "Cancelled");
+  const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = addDays(t0, 1), t2 = addDays(t0, 2), k = "seen_" + me.id;
+  let seen; try { seen = JSON.parse(localStorage.getItem(k) || "{}"); } catch { seen = {}; }
+  if (seen.day !== t0.toDateString()) seen = { day: t0.toDateString(), keys: [] };
+  for (const b of data || []) {
+    for (const [kind, d] of [["check-in", b.check_in], ["check-out", b.check_out]]) {
+      const w = inR(d, t0, t1) ? "today" : inR(d, t1, t2) ? "tomorrow" : null; if (!w) continue;
+      const key = b.id + kind + w; if (seen.keys.includes(key)) continue;
+      seen.keys.push(key);
+      await notify(kind[0].toUpperCase() + kind.slice(1) + " " + w, `${b.guest_name} · ${b.properties?.name} · ${fmt(d)}`, key);
+    }
+  }
+  try { localStorage.setItem(k, JSON.stringify(seen)); } catch {}
+}
+const _settings = views.settings;
+views.settings = () => {
+  _settings();
+  const ok = "Notification" in window;
+  $("#view").insertAdjacentHTML("beforeend", `<div class="card"><h3>Notifications</h3>
+    <p>${!ok ? "Not supported on this browser." : Notification.permission === "granted" ? "Notifications are ON for this device." : Notification.permission === "denied" ? "Blocked. Allow notifications for this site in your browser settings." : "Notifications are OFF."}</p>
+    <p><small>Reminders appear for check-ins and check-outs today and tomorrow while the app is open or running in the background.</small></p>
+    ${ok ? `<button id="nb">Enable notifications</button><button class="alt" id="nt" style="margin-top:8px">Send test</button>` : ""}</div>`);
+  if (ok) {
+    $("#nb").onclick = async () => { await Notification.requestPermission(); views.settings(); checkReminders(); };
+    $("#nt").onclick = () => notifOK() ? notify("Farmhouse Bookings", "Notifications are working.", "test") : alert("Tap Enable notifications first.");
+  }
+};
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- start ----------
+(async () => { const { data: { session } } = await sb.auth.getSession(); session ? enter() : showLogin(); })();
+</script>
+</body>
+</html>
