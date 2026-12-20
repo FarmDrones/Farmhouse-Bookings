@@ -43,6 +43,7 @@ button{background:var(--navy);color:#fff;border:0}button.alt{background:#e6ebf5;
 .bk.today{border-color:#e8590c;background:#fff4ec}.bk.tom{border-color:#f2c200;background:#fffbe6}.bk.week{border-color:#2563eb}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
 .Confirmed{background:#d1fadf;color:#067647}.Pending{background:#fef0c7;color:#b54708}.Cancelled{background:#fee4e2;color:#b42318}
+.Arrived{background:#dbeafe;color:#1d4ed8}.Departed{background:#ede9fe;color:#6d28d9}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:10px}
 .dh{text-align:center;font-size:12px;color:var(--mut);padding:4px 0}
 .dc{background:#fff;border-radius:8px;min-height:84px;padding:3px;font-size:11px;overflow:hidden}
@@ -153,17 +154,19 @@ async function go(name) {
   await (views[name] || views._soon)(name);
 }
 views._soon = () => { $("#view").innerHTML = `<div class="card">This section is built in the next part.</div>`; };
+const stayOf = b => Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
+const lbl = b => b.status === "Cancelled" ? "Cancelled" : stayOf(b)?.left_property ? "Departed" : stayOf(b)?.arrived ? "Arrived" : b.status;
 const pl = (n, w) => (n ?? "-") + " " + w + (n === 1 ? "" : "s");
 const fmt = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const inR = (d, a, b) => { d = new Date(d); return d >= a && d < b; };
 
 views.dashboard = async () => {
-  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name)").order("check_in");
+  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name), booking_stay(*)").order("check_in");
   if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = addDays(t0, 1), t2 = addDays(t0, 2), t8 = addDays(t0, 8);
   const live = rows.filter(b => b.status !== "Cancelled");
-  const occ = live.filter(b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now);
+  const occ = live.filter(b => stayOf(b)?.arrived ? !stayOf(b).left_property : b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now);
   const stats = [["Total Bookings", rows.length], ["Today's Check-ins", live.filter(b => inR(b.check_in, t0, t1)).length],
     ["Today's Check-outs", live.filter(b => inR(b.check_out, t0, t1)).length], ["Upcoming Bookings", live.filter(b => new Date(b.check_in) > now).length],
     ["Occupied Properties", new Set(occ.map(b => b.property_id)).size], ["Cancelled Bookings", rows.length - live.length]];
@@ -181,7 +184,7 @@ views.dashboard = async () => {
   const show = () => {
     const q = $("#sq").value.trim().toLowerCase(), list = q ? rows : upc;
     $("#ul").innerHTML = list.filter(b => [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q)).map(b => `<div class="bk ${cls(b)}" data-id="${b.id}" style="cursor:pointer">
-      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br>
+      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br>
       <small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`).join("") || "<p>No bookings found.</p>";
   };
   $("#sq").oninput = show; show();
@@ -206,7 +209,7 @@ views.detail = async () => {
   const isAdmin = me.role === "admin";
   let hist = [];
   if (isAdmin) hist = (await sb.from("activity_log").select("*").eq("table_name", "booking_stay").eq("record_id", b.id).order("created_at", { ascending: false })).data || [];
-  $("#view").innerHTML = `<div class="card"><button class="alt" id="back">← Back</button><h3>${esc(b.heading)} <span class="tag ${b.status}">${b.status}</span></h3>
+  $("#view").innerHTML = `<div class="card"><button class="alt" id="back">← Back</button><h3>${esc(b.heading)} <span class="tag ${lbl(b)}">${lbl(b)}</span></h3>
     ${kv("Property", esc(b.properties?.name) + " (" + esc(b.properties?.category) + ")")}${kv("City", esc(b.cities?.name))}${kv("Guest", esc(b.guest_name))}
     ${kv("People / Rooms", (b.num_people ?? "-") + " / " + (b.num_rooms ?? "-"))}${kv("Food", esc(b.food || "-"))}${kv("Alcohol", b.alcohol ? "YES" : "NO")}
     ${kv("Purpose of Visit", esc(b.purpose || "-"))}${kv("Total No. Visitors", b.total_visitors ?? "-")}${kv("Requirements", esc(b.requirements || "-"))}
@@ -244,14 +247,16 @@ views.detail = async () => {
 };
 
 views.bookings = async () => {
-  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name)").order("check_in");
+  const { data: rows, error } = await sb.from("bookings").select("*, properties(name,category), cities(name), booking_stay(*)").order("check_in");
   if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()), t1 = addDays(t0, 1);
   const F = {
     "All": () => true,
     "Today's": b => b.status !== "Cancelled" && new Date(b.check_in) < t1 && new Date(b.check_out) >= t0,
     "Upcoming": b => b.status !== "Cancelled" && new Date(b.check_in) > now,
-    "Current Stays": b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now,
+    "Current Stays": b => stayOf(b)?.arrived ? !stayOf(b).left_property : b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now,
+    "Arrived": b => lbl(b) === "Arrived",
+    "Departed": b => lbl(b) === "Departed",
     "Completed": b => b.status !== "Cancelled" && new Date(b.check_out) < now,
     "Cancelled": b => b.status === "Cancelled",
     "Pending": b => b.status === "Pending"
@@ -263,7 +268,7 @@ views.bookings = async () => {
     <select id="qc"><option value="">All cities</option>${cities.map(c => `<option>${esc(c)}</option>`).join("")}</select>
     <label>Check-in date</label><input id="d1" type="date"><label>Check-out date</label><input id="d2" type="date">
     <p id="cnt" style="color:var(--mut)"></p><div id="bl"></div>`;
-  const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${b.status}">${b.status}</span><br>
+  const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>
     ${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br><small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`;
   const show = () => {
     const q = $("#q").value.trim().toLowerCase(), c = $("#qc").value, d1 = $("#d1").value, d2 = $("#d2").value;
@@ -281,12 +286,12 @@ views.bookings = async () => {
 
 views.calendar = async () => {
   const [{ data: rows, error }, { data: cities }, { data: props }] = await Promise.all([
-    sb.from("bookings").select("*, properties(name), cities(name)").order("check_in"),
+    sb.from("bookings").select("*, properties(name), cities(name), booking_stay(*)").order("check_in"),
     sb.from("cities").select("id,name").order("name"), sb.from("properties").select("id,name").order("name")]);
   if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
   let mode = "month", cur = sod(now);
-  const evClass = b => b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now ? "occ" : b.status;
+  const evClass = b => b.status === "Cancelled" ? "Cancelled" : stayOf(b)?.left_property ? "Departed" : stayOf(b)?.arrived || (b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now) ? "occ" : b.status;
   const onDay = (b, d) => new Date(b.check_in) < addDays(d, 1) && new Date(b.check_out) > d;
   const ev = b => `<span class="ev ${evClass(b)}" data-id="${b.id}">${esc(b.properties?.name)} · ${esc(b.guest_name)}</span>`;
   const evL = b => `<div class="ev ${evClass(b)}" data-id="${b.id}" style="white-space:normal;font-size:14px;padding:8px;margin-top:8px"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)}<br>${esc(b.guest_name)}<br><small>In ${fmt(b.check_in)}<br>Out ${fmt(b.check_out)}</small></div>`;
@@ -297,7 +302,7 @@ views.calendar = async () => {
     <select id="fc"><option value="">All cities</option>${(cities || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
     <select id="fp"><option value="">All villas / flats / rooms</option>${(props || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>
     <select id="fs"><option value="">All statuses</option><option>Confirmed</option><option>Pending</option><option>Cancelled</option></select>
-    <p><span class="ev Confirmed" style="display:inline-block">Confirmed</span> <span class="ev Pending" style="display:inline-block">Pending</span> <span class="ev Cancelled" style="display:inline-block">Cancelled</span> <span class="ev occ" style="display:inline-block">Currently occupied</span></p>
+    <p><span class="ev Confirmed" style="display:inline-block">Confirmed</span> <span class="ev Pending" style="display:inline-block">Pending</span> <span class="ev Cancelled" style="display:inline-block">Cancelled</span> <span class="ev occ" style="display:inline-block">Arrived / occupied</span> <span class="ev Departed" style="display:inline-block">Departed</span></p>
     <div id="cb"></div>`;
   const draw = () => {
     const list = rows.filter(b => (!$("#fc").value || b.city_id === $("#fc").value) && (!$("#fp").value || b.property_id === $("#fp").value) && (!$("#fs").value || b.status === $("#fs").value));
