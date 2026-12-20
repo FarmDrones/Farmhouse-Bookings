@@ -126,7 +126,7 @@ $("#lb").onclick = async () => {
   if (error) return ($("#le").textContent = error.message === "Invalid login credentials" ? "Wrong username or password" : "Login problem: " + error.message);
   $("#lp").value = ""; enter();
 };
-$("#out").onclick = async () => { await sb.auth.signOut(); me = null; showLogin(); };
+$("#out").onclick = async () => { try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && await reg.pushManager.getSubscription(); if (sub) await sb.rpc("unregister_push", { p_endpoint: sub.endpoint }); } catch {} await sb.auth.signOut(); me = null; showLogin(); };
 $("#menu").onclick = () => $("#nav").classList.toggle("open");
 
 async function enter() {
@@ -143,7 +143,7 @@ async function enter() {
   $("#nav").innerHTML = items.map(([k, l]) => `<a data-k="${k}">${l}</a>`).join("");
   $("#nav").onclick = e => { const k = e.target.dataset.k; if (k) { go(k); $("#nav").classList.remove("open"); } };
   go("dashboard");
-  checkReminders(); clearInterval(remT); remT = setInterval(checkReminders, 30 * 60 * 1000);
+  ensurePush(false); checkReminders(); clearInterval(remT); remT = setInterval(checkReminders, 30 * 60 * 1000);
 }
 
 // ---------- views ----------
@@ -236,14 +236,14 @@ views.detail = async () => {
   if ($("#cmb")) $("#cmb").onclick = async () => {
     const t = $("#cm").value.trim(); if (!t) return;
     const { error } = await sb.from("comments").insert({ booking_id: b.id, body: t });
-    if (error) $("#ce").textContent = error.message; else views.detail();
+    if (error) $("#ce").textContent = error.message; else { pushEvent("comment", b.id); views.detail(); }
   };
   if ($("#s_save")) $("#s_save").onclick = async () => {
     const a = $("#s_a").checked, l = $("#s_l").checked, now = new Date().toISOString();
     const row = { booking_id: b.id, arrived: a, arrival_at: a ? ($("#s_at").value ? new Date($("#s_at").value).toISOString() : now) : null,
       left_property: l, departure_at: l ? ($("#s_dt").value ? new Date($("#s_dt").value).toISOString() : now) : null };
     const { error } = await sb.from("booking_stay").upsert(row, { onConflict: "booking_id" });
-    if (error) $("#s_e").textContent = error.message; else views.detail();
+    if (error) $("#s_e").textContent = error.message; else { pushEvent("stay", b.id); views.detail(); }
   };
 };
 
@@ -511,8 +511,10 @@ views.add = async () => {
     if (new Date(co) <= new Date(ci)) return (m.textContent = "Check-out must be after check-in");
     const payload = { ...(me.role === "admin" && $("#b_h") ? { heading: $("#b_h").value.trim() || "As Per Raju Sir Advice" } : {}), property_id: $("#b_p").value, check_in: new Date(ci).toISOString(), check_out: new Date(co).toISOString(), guest_name: g,
       num_people: +$("#b_n").value || null, num_rooms: +$("#b_r").value || null, food: $("#b_f").value || null, alcohol: $("#b_a").value === "YES", notes: $("#b_t").value || null, purpose: $("#b_pv").value.trim() || null, total_visitors: +$("#b_tv").value || null, requirements: $("#b_rq").value.trim() || null, status: $("#b_s").value };
-    const { error } = await (eb ? sb.from("bookings").update(payload).eq("id", eb.id) : sb.from("bookings").insert(payload));
+    const nid = eb ? null : uuid();
+    const { error } = await (eb ? sb.from("bookings").update(payload).eq("id", eb.id) : sb.from("bookings").insert({ ...payload, id: nid }));
     if (error) return (m.textContent = error.message.includes("no_overlap") ? "This property already has a confirmed booking in that period" : error.message);
+    pushEvent("booking", eb ? eb.id : nid);
     go("dashboard");
   };
 };
@@ -627,11 +629,28 @@ views.settings = () => {
     <p><small>Reminders appear for check-ins and check-outs today and tomorrow while the app is open or running in the background.</small></p>
     ${ok ? `<button id="nb">Enable notifications</button><button class="alt" id="nt" style="margin-top:8px">Send test</button>` : ""}</div>`);
   if (ok) {
-    $("#nb").onclick = async () => { await Notification.requestPermission(); views.settings(); checkReminders(); };
+    $("#nb").onclick = async () => { if (Notification.permission === "default") await Notification.requestPermission(); const r = await ensurePush(true); alert(r === "on" ? "Done. This device will now get alerts when bookings change, even when the app is closed." : "Alerts when the app is closed: " + r); views.settings(); checkReminders(); };
     $("#nt").onclick = () => notifOK() ? notify("Farmhouse Bookings", "Notifications are working.", "test") : alert("Tap Enable notifications first.");
   }
 };
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- push (works when the app is closed) ----------
+const uuid = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+const key64 = k => { const r = atob((k + "=".repeat((4 - k.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function ensurePush(ask) {
+  try {
+    if (typeof VAPID_PUBLIC === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !me) return "unsupported on this device or browser (on iPhone, open the app from the Home Screen icon)";
+    if (Notification.permission !== "granted") { if (!ask) return "off"; if (await Notification.requestPermission() !== "granted") return "permission was not given"; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key64(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const { error } = await sb.rpc("register_push", { p_endpoint: sub.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    return error ? "error: " + error.message : "on";
+  } catch (e) { return "error: " + e.message; }
+}
+function pushEvent(type, id) { sb.functions.invoke(typeof PUSH_FN !== "undefined" ? PUSH_FN : "push", { body: { type, id } }).catch(() => {}); }
 
 // ---------- start ----------
 (async () => { const { data: { session } } = await sb.auth.getSession(); session ? enter() : showLogin(); })();
