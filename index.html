@@ -19,7 +19,8 @@ input,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid 
 button{background:var(--navy);color:#fff;border:0;cursor:pointer}
 button.alt{background:#e6ebf5;color:var(--navy);width:auto}
 header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:10px;padding:12px 16px;position:sticky;top:0;z-index:5}
-header h1{font-size:18px;margin:0;flex:1}
+header h1{font-size:15px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9;text-align:right}
+header img{height:30px;width:auto}
 header button{width:auto;background:#ffffff22}
 nav{display:none;background:#fff;padding:8px;border-bottom:1px solid #e3e8f2}
 nav.open{display:block}
@@ -94,7 +95,7 @@ textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd
 </section>
 
 <div id="app" class="hide">
-  <header><button class="menu" id="menu">☰</button><h1 id="title">Dashboard</h1><button id="out">Logout</button></header>
+  <header><button class="menu" id="menu">☰</button><img src="logo-header.png" alt="Athachi"><h1 id="title">Dashboard</h1><button id="out">Logout</button></header>
   <nav id="nav"></nav>
   <main id="view"></main>
 </div>
@@ -105,7 +106,7 @@ textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const PERMS = [["can_view","View"],["can_add","Add"],["can_edit","Edit"],["can_delete","Delete"],["can_comment","Comment"],["can_view_stay","Arrival/Departure"]];
+const PERMS = [["can_view","View"],["can_add","Add"],["can_edit","Edit"],["can_delete","Delete"],["can_comment","Comment"],["can_view_stay","See arrival/departure"],["can_update_stay","Update arrival/departure"]];
 let me = null;
 
 async function callFn(body) {
@@ -216,9 +217,9 @@ views.detail = async () => {
     ${kv("Check-in", fmt(b.check_in))}${kv("Check-out", fmt(b.check_out))}${kv("Notes", esc(b.notes || "-"))}
     ${kv("Created", fmt(b.created_at) + " by " + esc(nm(b.created_by)))}${kv("Last modified", fmt(b.updated_at) + " by " + esc(nm(b.updated_by)))}
     <div style="margin-top:12px"><button class="alt" id="ph">Property photos</button> ${can("can_edit") ? `<button class="alt" id="ed">Edit</button> ` : ""}${can("can_delete") ? `<button class="alt" id="dl" style="color:#b42318">Delete</button>` : ""}</div></div>
-    ${can("can_view_stay") ? `<div class="card"><h3>Guest Arrival & Departure</h3><p><b>${st}</b></p>
+    ${can("can_view_stay") || can("can_update_stay") ? `<div class="card"><h3>Guest Arrival & Departure</h3><p><b>${st}</b></p>
       ${s?.arrived ? `<small>Arrived: ${fmt(s.arrival_at)}</small><br>` : ""}${s?.left_property ? `<small>Left: ${fmt(s.departure_at)}</small>` : ""}
-      ${isAdmin ? `<div style="margin-top:10px"><label class="perm"><input type="checkbox" id="s_a" ${s?.arrived ? "checked" : ""}>Guest arrived</label><input id="s_at" type="datetime-local" value="${s?.arrival_at ? loc(s.arrival_at) : ""}">
+      ${can("can_update_stay") ? `<div style="margin-top:10px"><label class="perm"><input type="checkbox" id="s_a" ${s?.arrived ? "checked" : ""}>Guest arrived</label><input id="s_at" type="datetime-local" value="${s?.arrival_at ? loc(s.arrival_at) : ""}">
         <label class="perm" style="margin-top:8px"><input type="checkbox" id="s_l" ${s?.left_property ? "checked" : ""}>Guest left property</label><input id="s_dt" type="datetime-local" value="${s?.departure_at ? loc(s.departure_at) : ""}">
         <button id="s_save" style="margin-top:10px">Save arrival/departure</button><p class="err" id="s_e"></p></div>
         ${hist.length ? `<h4>History</h4>` + hist.map(h => `<div class="row"><small>${fmt(h.created_at)}</small><br>Arrived ${h.details.arrived ? "YES" + (h.details.arrival_at ? " " + fmt(h.details.arrival_at) : "") : "NO"} · Left ${h.details.left_property ? "YES" + (h.details.departure_at ? " " + fmt(h.details.departure_at) : "") : "NO"}</div>`).join("") : ""}` : ""}</div>` : ""}
@@ -580,7 +581,7 @@ views.users = async () => {
     if (t.dataset.role) {
       const to = t.dataset.to;
       if (!confirm(to === "admin" ? "Give this user full admin access?" : "Remove admin access from this user?")) return;
-      const upd = to === "admin" ? { role: "admin", can_view: true, can_add: true, can_edit: true, can_delete: true, can_comment: true, can_view_stay: true } : { role: "user" };
+      const upd = to === "admin" ? { role: "admin", can_view: true, can_add: true, can_edit: true, can_delete: true, can_comment: true, can_view_stay: true, can_update_stay: true } : { role: "user" };
       const { error } = await sb.from("profiles").update(upd).eq("id", t.dataset.role);
       if (error) alert(error.message); else views.users();
     }
