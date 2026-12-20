@@ -657,7 +657,15 @@ async function ensurePush(ask) {
     return error ? "error: " + error.message : "on";
   } catch (e) { return "error: " + e.message; }
 }
-function pushEvent(type, id) { sb.functions.invoke(typeof PUSH_FN !== "undefined" ? PUSH_FN : "push", { body: { type, id } }).catch(() => {}); }
+function pushEvent(type, id) {
+  sb.functions.invoke(typeof PUSH_FN !== "undefined" ? PUSH_FN : "push", { body: { type, id } }).then(async r => {
+    if (me?.role !== "admin") return;   // setup help: only the admin sees these messages
+    let m = r.error ? r.error.message : r.data?.error;
+    if (r.error) { try { m = (await r.error.context.json()).error || m; } catch {} }
+    if (m) alert("Alert was not sent: " + m);
+    else if (r.data && r.data.sent === 0 && !r.data.skipped) alert("Alert sent to 0 devices. Other users may not have switched on Booking alerts yet, or they have no View permission.");
+  }).catch(() => {});
+}
 
 // ---------- start ----------
 (async () => { const { data: { session } } = await sb.auth.getSession(); session ? enter() : showLogin(); })();
