@@ -626,9 +626,16 @@ views.settings = () => {
   const ok = "Notification" in window;
   $("#view").insertAdjacentHTML("beforeend", `<div class="card"><h3>Notifications</h3>
     <p>${!ok ? "Not supported on this browser." : Notification.permission === "granted" ? "Notifications are ON for this device." : Notification.permission === "denied" ? "Blocked. Allow notifications for this site in your browser settings." : "Notifications are OFF."}</p>
-    <p><small>Reminders appear for check-ins and check-outs today and tomorrow while the app is open or running in the background.</small></p>
+    <p><b>Booking alerts:</b> <span id="ps">not available on this browser</span><br><small>When someone adds or changes a booking, marks a guest arrived or left, or adds a comment, you get an alert, even when the app is closed.</small></p>
+    <p><small><b>Reminders:</b> check-ins and check-outs happening today and tomorrow appear while the app is open or in the background.</small></p>
     ${ok ? `<button id="nb">Enable notifications</button><button class="alt" id="nt" style="margin-top:8px">Send test</button>` : ""}</div>`);
   if (ok) {
+    (async () => {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+        $("#ps").textContent = typeof VAPID_PUBLIC === "undefined" ? "not set up yet (needs the one-time setup)" : sub && Notification.permission === "granted" ? "ON for this device" : "OFF. Tap Enable notifications";
+      } catch { $("#ps").textContent = "not available here"; }
+    })();
     $("#nb").onclick = async () => { if (Notification.permission === "default") await Notification.requestPermission(); const r = await ensurePush(true); alert(r === "on" ? "Done. This device will now get alerts when bookings change, even when the app is closed." : "Alerts when the app is closed: " + r); views.settings(); checkReminders(); };
     $("#nt").onclick = () => notifOK() ? notify("Farmhouse Bookings", "Notifications are working.", "test") : alert("Tap Enable notifications first.");
   }
