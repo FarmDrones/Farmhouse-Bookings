@@ -71,6 +71,9 @@ button:active{transform:scale(.98)}
 .lx{top:14px;right:14px}.lp,.ln{top:50%}.lp{left:10px}.ln{right:10px}
 @keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #view>*{animation:fi .25s ease}
+.sticky{position:sticky;left:0;background:#fff;z-index:1}th.sticky{background:#e6ebf5}
+.av{text-align:center;font-weight:600;font-size:12px}
+.av.free{background:#d1fadf;color:#067647}.av.booked{background:#fee4e2;color:#b42318;cursor:pointer}.av.held{background:#fef0c7;color:#b54708;cursor:pointer}
 .tb{width:100%;border-collapse:collapse;font-size:13px;background:#fff;border-radius:10px}
 .tb th,.tb td{padding:8px;border-bottom:1px solid #eef1f6;text-align:left;white-space:nowrap}.tb th{background:#e6ebf5;color:var(--navy)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:12px 0 4px}
@@ -136,7 +139,7 @@ async function enter() {
   if (error || !data || !data.active) { await sb.auth.signOut(); return showLogin(error ? "Could not load profile: " + error.message : "Account not active. Contact the admin."); }
   me = data;
   document.body.classList.remove("guest"); $("#login").classList.add("hide"); $("#app").classList.remove("hide");
-  const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"],["galleries","Gallery"]];
+  const items = [["dashboard","Dashboard"],["bookings","Bookings"],["calendar","Calendar"],["availability","Availability"],["galleries","Gallery"]];
   if (me.can_add) items.push(["add","Add Booking"]);
   if (me.role === "admin") items.push(["properties","Properties"],["users","Users & Permissions"],["reports","Reports"]);
   items.push(["settings","Settings"]);
@@ -457,6 +460,57 @@ views.gallery = async () => {
     }
     views.gallery();
   };
+};
+
+views.availability = async () => {
+  const [{ data: props }, { data: bks, error }, { data: cities }] = await Promise.all([
+    sb.from("properties").select("id,name,category,city_id,cities(name)").order("name"),
+    sb.from("bookings").select("id,property_id,extra_room_ids,check_in,check_out,status,guest_name,booking_stay(*)").neq("status", "Cancelled"),
+    sb.from("cities").select("id,name").order("name")]);
+  if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
+  let mode = "day", cur = new Date(); cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
+  const endOf = b => { const x = stayOf(b); return x?.left_property && x.departure_at ? new Date(x.departure_at) : new Date(b.check_out); };
+  const hits = (p, d) => bks.filter(b => (b.property_id === p.id || (b.extra_room_ids || []).includes(p.id)) && new Date(b.check_in) < addDays(d, 1) && endOf(b) > d);
+  const sh = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  $("#view").innerHTML = `<div class="chips"><button class="chip on" data-m="day">Day</button><button class="chip" data-m="week">Week</button></div>
+    <div style="display:flex;gap:8px;align-items:center"><button class="alt" id="ap">‹</button><input id="ad" type="date" style="flex:1"><button class="alt" id="an">›</button><button class="alt" id="at">Today</button></div>
+    <select id="ac"><option value="">All cities</option>${(cities || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+    <select id="ak"><option value="">All types</option><option>Villa</option><option>Flat</option><option>Individual Room</option></select>
+    <p><span class="ev Confirmed" style="display:inline-block">Free</span> <span class="ev Cancelled" style="display:inline-block">Booked</span> <span class="ev Pending" style="display:inline-block">Held (pending)</span></p>
+    <p id="as"></p><div id="ab"></div>`;
+  // the "Confirmed" colour is green here to mean Free
+  const draw = () => {
+    const list = (props || []).filter(p => (!$("#ac").value || p.city_id === $("#ac").value) && (!$("#ak").value || p.category === $("#ak").value));
+    $("#ad").value = loc(cur).slice(0, 10);
+    if (mode === "day") {
+      const free = [], busy = [];
+      list.forEach(p => { const h = hits(p, cur); (h.length ? busy : free).push([p, h]); });
+      $("#as").innerHTML = `<b>${free.length} free</b> · ${busy.length} booked or held · ${list.length} total on ${cur.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}`;
+      $("#ab").innerHTML = `<h3>Free (${free.length})</h3>` + (free.map(([p]) => `<div class="bk" style="border-color:#067647;background:#f0fdf4"><b>${esc(p.name)}</b><br><small>${esc(p.category)} · ${esc(p.cities?.name)}</small></div>`).join("") || "<p>Nothing is free on this day.</p>") +
+        `<h3>Booked or held (${busy.length})</h3>` + (busy.map(([p, h]) => `<div class="bk" style="border-color:#b42318;cursor:pointer" data-id="${h[0].id}"><b>${esc(p.name)}</b> <small>${esc(p.category)} · ${esc(p.cities?.name)}</small>
+          ${h.map(b => `<br><small>${esc(b.guest_name)} · ${fmt(b.check_in)} → ${fmt(b.check_out)} <span class="tag ${lbl(b)}">${lbl(b)}</span></small>`).join("")}</div>`).join("") || "<p>Everything is free.</p>");
+    } else {
+      const start = addDays(cur, -cur.getDay()), days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+      const cell = (p, d) => { const h = hits(p, d), st = !h.length ? "free" : h.some(b => b.status === "Confirmed") ? "booked" : "held";
+        return `<td class="av ${st}"${h.length ? ` data-id="${h[0].id}"` : ""}>${st === "free" ? "Free" : st === "booked" ? "Booked" : "Held"}</td>`; };
+      const allFree = list.filter(p => days.every(d => !hits(p, d).length)).map(p => esc(p.name));
+      $("#as").innerHTML = `<b>Week ${sh(days[0])} – ${sh(days[6])}</b><br>Free all week: ${allFree.join(", ") || "none"}`;
+      $("#ab").innerHTML = `<div style="overflow-x:auto"><table class="tb"><tr><th class="sticky">Property</th>${days.map(d => `<th>${d.toLocaleDateString("en-IN", { weekday: "short" })}<br>${d.getDate()}</th>`).join("")}</tr>
+        ${list.map(p => `<tr><td class="sticky"><b>${esc(p.name)}</b><br><small>${esc(p.cities?.name)}</small></td>${days.map(d => cell(p, d)).join("")}</tr>`).join("")}
+        <tr><td class="sticky"><b>Free count</b></td>${days.map(d => `<td style="text-align:center"><b>${list.filter(p => !hits(p, d).length).length}</b></td>`).join("")}</tr></table></div>`;
+    }
+  };
+  const step = n => { cur = addDays(cur, n * (mode === "week" ? 7 : 1)); draw(); };
+  $("#ap").onclick = () => step(-1); $("#an").onclick = () => step(1);
+  $("#at").onclick = () => { const t = new Date(); cur = new Date(t.getFullYear(), t.getMonth(), t.getDate()); draw(); };
+  $("#ad").onchange = () => { if ($("#ad").value) { const [y, m, d] = $("#ad").value.split("-"); cur = new Date(+y, m - 1, +d); draw(); } };
+  ["ac", "ak"].forEach(i => $("#" + i).onchange = draw);
+  $("#view").onclick = e => {
+    const t = e.target, id = t.closest("[data-id]")?.dataset.id;
+    if (t.dataset.m) { mode = t.dataset.m; document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.dataset.m === mode)); draw(); }
+    else if (id) { curId = id; go("detail"); }
+  };
+  draw();
 };
 
 views.properties = async () => {
