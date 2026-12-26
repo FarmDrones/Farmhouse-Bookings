@@ -502,9 +502,9 @@ views.add = async () => {
   const setC = () => { $("#b_c").value = props.find(x => x.id === $("#b_p").value)?.cities?.name || ""; };
   const drawX = sel => {
     const p = props.find(x => x.id === $("#b_p").value);
-    const others = p && p.category === "Individual Room" ? props.filter(x => x.category === "Individual Room" && x.city_id === p.city_id && x.id !== p.id) : [];
-    $("#xr").innerHTML = others.length ? `<label style="display:block;margin-top:12px;font-weight:600;font-size:14px">Additional rooms for this guest (same city)</label>` +
-      others.map(o => `<label class="perm" style="display:inline-flex;margin-top:6px"><input type="checkbox" class="xrc" value="${o.id}" ${(sel || []).includes(o.id) ? "checked" : ""}>${esc(o.name)}</label>`).join("") : "";
+    const others = p && p.category === "Individual Room" ? props.filter(x => x.category === "Individual Room" && x.id !== p.id) : [];
+    $("#xr").innerHTML = others.length ? `<label style="display:block;margin-top:12px;font-weight:600;font-size:14px">Additional rooms for this guest</label>` +
+      others.map(o => `<label class="perm" style="display:inline-flex;margin-top:6px"><input type="checkbox" class="xrc" value="${o.id}" ${(sel || []).includes(o.id) ? "checked" : ""}>${esc(o.name)}${o.city_id !== p.city_id ? " (" + esc(o.cities?.name) + ")" : ""}</label>`).join("") : (p && p.category === "Individual Room" ? `<p style="color:var(--mut);font-size:13px">No other individual rooms to add. Add more rooms under Properties.</p>` : "");
   };
   $("#xr").onchange = () => { const n = document.querySelectorAll(".xrc:checked").length; if (n) $("#b_r").value = n + 1; };
   $("#b_p").onchange = () => { setC(); drawX([]); }; setC(); drawX([]);
