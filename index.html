@@ -157,6 +157,7 @@ async function go(name) {
 views._soon = () => { $("#view").innerHTML = `<div class="card">This section is built in the next part.</div>`; };
 const stayOf = b => Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
 const lbl = b => b.status === "Cancelled" ? "Cancelled" : stayOf(b)?.left_property ? "Departed" : stayOf(b)?.arrived ? "Arrived" : b.status;
+const more = b => b.extra_room_ids?.length ? " + " + (b.extra_room_ids.length === 1 ? "1 more room" : b.extra_room_ids.length + " more rooms") : "";
 const pl = (n, w) => (n ?? "-") + " " + w + (n === 1 ? "" : "s");
 const fmt = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -170,7 +171,7 @@ views.dashboard = async () => {
   const occ = live.filter(b => stayOf(b)?.arrived ? !stayOf(b).left_property : b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now);
   const stats = [["Total Bookings", rows.length], ["Today's Check-ins", live.filter(b => inR(b.check_in, t0, t1)).length],
     ["Today's Check-outs", live.filter(b => inR(b.check_out, t0, t1)).length], ["Upcoming Bookings", live.filter(b => new Date(b.check_in) > now).length],
-    ["Occupied Properties", new Set(occ.map(b => b.property_id)).size], ["Cancelled Bookings", rows.length - live.length]];
+    ["Occupied Properties", new Set(occ.flatMap(b => [b.property_id, ...(b.extra_room_ids || [])])).size], ["Cancelled Bookings", rows.length - live.length]];
   const rem = [["Check-in today", live.filter(b => inR(b.check_in, t0, t1))], ["Check-in tomorrow", live.filter(b => inR(b.check_in, t1, t2))],
     ["Check-out today", live.filter(b => inR(b.check_out, t0, t1))], ["Check-out tomorrow", live.filter(b => inR(b.check_out, t1, t2))]].filter(([, a]) => a.length);
   const cls = b => inR(b.check_in, t0, t1) ? "today" : inR(b.check_in, t1, t2) ? "tom" : inR(b.check_in, t2, t8) ? "week" : "";
@@ -185,7 +186,7 @@ views.dashboard = async () => {
   const show = () => {
     const q = $("#sq").value.trim().toLowerCase(), list = q ? rows : upc;
     $("#ul").innerHTML = list.filter(b => [b.guest_name, b.properties?.name, b.cities?.name].join(" ").toLowerCase().includes(q)).map(b => `<div class="bk ${cls(b)}" data-id="${b.id}" style="cursor:pointer">
-      <b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br>
+      <b>${esc(b.properties?.name)}${more(b)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br>
       <small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`).join("") || "<p>No bookings found.</p>";
   };
   $("#sq").oninput = show; show();
@@ -201,6 +202,7 @@ views.detail = async () => {
   const { data: b, error } = await sb.from("bookings").select("*, properties(name,category,address), cities(name), booking_stay(*), comments(id,body,created_at,profiles(username,full_name))").eq("id", curId).single();
   if (error || !b) { $("#view").innerHTML = `<div class="card err">${esc(error?.message || "Booking not found")}</div>`; return; }
   const s = Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
+  const { data: xr } = b.extra_room_ids?.length ? await sb.from("properties").select("id,name").in("id", b.extra_room_ids) : { data: [] };
   const ids = [b.created_by, b.updated_by].filter(Boolean);
   const { data: pp } = await sb.from("profiles").select("id,username").in("id", ids);
   const nm = id => pp?.find(p => p.id === id)?.username || "-";
@@ -211,7 +213,7 @@ views.detail = async () => {
   let hist = [];
   if (isAdmin) hist = (await sb.from("activity_log").select("*").eq("table_name", "booking_stay").eq("record_id", b.id).order("created_at", { ascending: false })).data || [];
   $("#view").innerHTML = `<div class="card"><button class="alt" id="back">← Back</button><h3>${esc(b.heading)} <span class="tag ${lbl(b)}">${lbl(b)}</span></h3>
-    ${kv("Property", esc(b.properties?.name) + " (" + esc(b.properties?.category) + ")")}${kv("City", esc(b.cities?.name))}${kv("Guest", esc(b.guest_name))}
+    ${kv(xr?.length ? "Rooms" : "Property", esc(b.properties?.name) + (xr || []).map(r => ", " + esc(r.name)).join("") + " (" + esc(b.properties?.category) + ")")}${kv("City", esc(b.cities?.name))}${kv("Guest", esc(b.guest_name))}
     ${kv("People / Rooms", (b.num_people ?? "-") + " / " + (b.num_rooms ?? "-"))}${kv("Food", esc(b.food || "-"))}${kv("Alcohol", b.alcohol ? "YES" : "NO")}
     ${kv("Purpose of Visit", esc(b.purpose || "-"))}${kv("Total No. Visitors", b.total_visitors ?? "-")}${kv("Requirements", esc(b.requirements || "-"))}
     ${kv("Check-in", fmt(b.check_in))}${kv("Check-out", fmt(b.check_out))}${kv("Notes", esc(b.notes || "-"))}
@@ -269,7 +271,7 @@ views.bookings = async () => {
     <select id="qc"><option value="">All cities</option>${cities.map(c => `<option>${esc(c)}</option>`).join("")}</select>
     <label>Check-in date</label><input id="d1" type="date"><label>Check-out date</label><input id="d2" type="date">
     <p id="cnt" style="color:var(--mut)"></p><div id="bl"></div>`;
-  const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>
+  const card = b => `<div class="bk" data-id="${b.id}" style="cursor:pointer"><b>${esc(b.properties?.name)}${more(b)}</b> · ${esc(b.cities?.name)} <span class="tag ${lbl(b)}">${lbl(b)}</span><br>
     ${esc(b.guest_name)} · ${pl(b.num_people, "guest")} · ${pl(b.num_rooms, "room")}<br><small>In: ${fmt(b.check_in)}<br>Out: ${fmt(b.check_out)}</small></div>`;
   const show = () => {
     const q = $("#q").value.trim().toLowerCase(), c = $("#qc").value, d1 = $("#d1").value, d2 = $("#d2").value;
@@ -294,8 +296,8 @@ views.calendar = async () => {
   let mode = "month", cur = sod(now);
   const evClass = b => b.status === "Cancelled" ? "Cancelled" : stayOf(b)?.left_property ? "Departed" : stayOf(b)?.arrived || (b.status === "Confirmed" && new Date(b.check_in) <= now && new Date(b.check_out) > now) ? "occ" : b.status;
   const onDay = (b, d) => new Date(b.check_in) < addDays(d, 1) && new Date(b.check_out) > d;
-  const ev = b => `<span class="ev ${evClass(b)}" data-id="${b.id}">${esc(b.properties?.name)} · ${esc(b.guest_name)}</span>`;
-  const evL = b => `<div class="ev ${evClass(b)}" data-id="${b.id}" style="white-space:normal;font-size:14px;padding:8px;margin-top:8px"><b>${esc(b.properties?.name)}</b> · ${esc(b.cities?.name)}<br>${esc(b.guest_name)}<br><small>In ${fmt(b.check_in)}<br>Out ${fmt(b.check_out)}</small></div>`;
+  const ev = b => `<span class="ev ${evClass(b)}" data-id="${b.id}">${esc(b.properties?.name)}${more(b)} · ${esc(b.guest_name)}</span>`;
+  const evL = b => `<div class="ev ${evClass(b)}" data-id="${b.id}" style="white-space:normal;font-size:14px;padding:8px;margin-top:8px"><b>${esc(b.properties?.name)}${more(b)}</b> · ${esc(b.cities?.name)}<br>${esc(b.guest_name)}<br><small>In ${fmt(b.check_in)}<br>Out ${fmt(b.check_out)}</small></div>`;
   const sync = () => document.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x.dataset.m === mode));
   const short = d => d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   $("#view").innerHTML = `<div class="chips">${["month", "week", "day"].map(m => `<button class="chip${m === mode ? " on" : ""}" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div>
@@ -306,7 +308,7 @@ views.calendar = async () => {
     <p><span class="ev Confirmed" style="display:inline-block">Confirmed</span> <span class="ev Pending" style="display:inline-block">Pending</span> <span class="ev Cancelled" style="display:inline-block">Cancelled</span> <span class="ev occ" style="display:inline-block">Arrived / occupied</span> <span class="ev Departed" style="display:inline-block">Departed</span></p>
     <div id="cb"></div>`;
   const draw = () => {
-    const list = rows.filter(b => (!$("#fc").value || b.city_id === $("#fc").value) && (!$("#fp").value || b.property_id === $("#fp").value) && (!$("#fs").value || b.status === $("#fs").value));
+    const list = rows.filter(b => (!$("#fc").value || b.city_id === $("#fc").value) && (!$("#fp").value || b.property_id === $("#fp").value || (b.extra_room_ids || []).includes($("#fp").value)) && (!$("#fs").value || b.status === $("#fs").value));
     let html = "", title = "";
     if (mode === "month") {
       const first = new Date(cur.getFullYear(), cur.getMonth(), 1), start = addDays(first, -first.getDay());
@@ -338,12 +340,13 @@ views.calendar = async () => {
 
 views.reports = async () => {
   if (me.role !== "admin") { $("#view").innerHTML = `<div class="card">Reports are available to admins only.</div>`; return; }
-  const [{ data: bk, error }, { data: pr }] = await Promise.all([
+  const [{ data: bk, error }, { data: pr }, { data: allp }] = await Promise.all([
     sb.from("bookings").select("*, properties(name,category), cities(name), booking_stay(*)").order("check_in", { ascending: false }),
-    sb.from("profiles").select("id,username")]);
+    sb.from("profiles").select("id,username"), sb.from("properties").select("id,name")]);
   if (error) { $("#view").innerHTML = `<div class="card err">${esc(error.message)}</div>`; return; }
   const now = new Date(), who = id => pr?.find(p => p.id === id)?.username || "-";
   const stayOf = b => Array.isArray(b.booking_stay) ? b.booking_stay[0] : b.booking_stay;
+  const rm = b => b.properties?.name + (b.extra_room_ids || []).map(i => " + " + (allp?.find(x => x.id === i)?.name || "room")).join("");
   const sel = { "All Bookings": () => true, "Completed Stays": b => b.status !== "Cancelled" && (stayOf(b)?.left_property || new Date(b.check_out) < now), "Cancelled": b => b.status === "Cancelled" };
   const tabs = ["All Bookings", "Completed Stays", "Cancelled", "Arrival / Departure", "User Activity"];
   let tab = tabs[0], cur = { name: "", head: [], rows: [] };
@@ -363,7 +366,7 @@ views.reports = async () => {
     const list = bk.filter(b => (!s || b.status === s) && (!f || loc(b.check_in).slice(0, 10) >= f) && (!t || loc(b.check_in).slice(0, 10) <= t));
     if (sel[tab]) {
       cur = { head: ["Property", "Category", "City", "Guest", "Check-in", "Check-out", "People", "Rooms", "Visitors", "Purpose", "Food", "Alcohol", "Requirements", "Status", "Created", "Created by", "Last modified", "Modified by"],
-        rows: list.filter(sel[tab]).map(b => [b.properties?.name, b.properties?.category, b.cities?.name, b.guest_name, fmt(b.check_in), fmt(b.check_out), b.num_people, b.num_rooms, b.total_visitors, b.purpose, b.food, b.alcohol ? "YES" : "NO", b.requirements, b.status, fmt(b.created_at), who(b.created_by), fmt(b.updated_at), who(b.updated_by)]) };
+        rows: list.filter(sel[tab]).map(b => [rm(b), b.properties?.category, b.cities?.name, b.guest_name, fmt(b.check_in), fmt(b.check_out), b.num_people, b.num_rooms, b.total_visitors, b.purpose, b.food, b.alcohol ? "YES" : "NO", b.requirements, b.status, fmt(b.created_at), who(b.created_by), fmt(b.updated_at), who(b.updated_by)]) };
     } else if (tab === "Arrival / Departure") {
       cur = { head: ["Property", "Guest", "Check-in", "Check-out", "Arrived", "Actual arrival", "Left", "Actual departure", "Updated by", "Updated at"],
         rows: list.filter(stayOf).map(b => { const x = stayOf(b); return [b.properties?.name, b.guest_name, fmt(b.check_in), fmt(b.check_out), x.arrived ? "YES" : "NO", x.arrival_at ? fmt(x.arrival_at) : "", x.left_property ? "YES" : "NO", x.departure_at ? fmt(x.departure_at) : "", who(x.updated_by), fmt(x.updated_at)]; }) };
@@ -483,12 +486,12 @@ views.properties = async () => {
 
 views.add = async () => {
   const eb = editB; editB = null;
-  const { data: props } = await sb.from("properties").select("id,name,category,cities(name)").order("name");
+  const { data: props } = await sb.from("properties").select("id,name,category,city_id,cities(name)").order("name");
   if (!props || !props.length) { $("#view").innerHTML = `<div class="card">An admin must add a city and a property first (Properties menu).</div>`; return; }
   const L = (t, h) => `<label style="display:block;margin-top:12px;font-weight:600;font-size:14px">${t}${h}</label>`;
   $("#view").innerHTML = `<div class="card">${me.role === "admin" ? L("Booking heading (admin only)", `<input id="b_h" maxlength="150">`) : `<h3>${esc(eb?.heading || "As Per Raju Sir Advice")}</h3>`}
     ${L("Stay Booking", `<select id="b_p">${props.map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.category)})</option>`).join("")}</select>`)}
-    ${L("Location (from property)", `<input id="b_c" disabled>`)}
+    ${L("Location (from property)", `<input id="b_c" disabled>`)}<div id="xr"></div>
     ${L("Check-in date & time", `<input id="b_in" type="datetime-local">`)}${L("Check-out date & time", `<input id="b_out" type="datetime-local">`)}
     ${L("Guest name", `<input id="b_g" maxlength="100">`)}${L("No. of people", `<input id="b_n" type="number" min="1">`)}${L("No. of rooms", `<input id="b_r" type="number" min="1">`)}
     ${L("Food", `<input id="b_f" placeholder="e.g. breakfast, veg dinner">`)}${L("Alcohol", `<select id="b_a"><option>NO</option><option>YES</option></select>`)}
@@ -497,10 +500,17 @@ views.add = async () => {
     ${L("Additional notes", `<input id="b_t">`)}${L("Booking status", `<select id="b_s"><option>Pending</option><option>Confirmed</option><option>Cancelled</option></select>`)}
     <button id="bs" style="margin-top:14px">Save Booking</button><button class="alt" id="bx" style="margin-top:8px;width:100%">Cancel</button><p class="err" id="be"></p></div>`;
   const setC = () => { $("#b_c").value = props.find(x => x.id === $("#b_p").value)?.cities?.name || ""; };
-  $("#b_p").onchange = setC; setC();
+  const drawX = sel => {
+    const p = props.find(x => x.id === $("#b_p").value);
+    const others = p && p.category === "Individual Room" ? props.filter(x => x.category === "Individual Room" && x.city_id === p.city_id && x.id !== p.id) : [];
+    $("#xr").innerHTML = others.length ? `<label style="display:block;margin-top:12px;font-weight:600;font-size:14px">Additional rooms for this guest (same city)</label>` +
+      others.map(o => `<label class="perm" style="display:inline-flex;margin-top:6px"><input type="checkbox" class="xrc" value="${o.id}" ${(sel || []).includes(o.id) ? "checked" : ""}>${esc(o.name)}</label>`).join("") : "";
+  };
+  $("#xr").onchange = () => { const n = document.querySelectorAll(".xrc:checked").length; if (n) $("#b_r").value = n + 1; };
+  $("#b_p").onchange = () => { setC(); drawX([]); }; setC(); drawX([]);
   if ($("#b_h")) $("#b_h").value = eb?.heading || "As Per Raju Sir Advice";
   if (eb) {
-    $("#b_p").value = eb.property_id; setC(); $("#b_in").value = loc(eb.check_in); $("#b_out").value = loc(eb.check_out); $("#b_g").value = eb.guest_name;
+    $("#b_p").value = eb.property_id; setC(); drawX(eb.extra_room_ids); $("#b_in").value = loc(eb.check_in); $("#b_out").value = loc(eb.check_out); $("#b_g").value = eb.guest_name;
     $("#b_n").value = eb.num_people ?? ""; $("#b_r").value = eb.num_rooms ?? ""; $("#b_f").value = eb.food || ""; $("#b_a").value = eb.alcohol ? "YES" : "NO";
     $("#b_t").value = eb.notes || ""; $("#b_pv").value = eb.purpose || ""; $("#b_tv").value = eb.total_visitors ?? ""; $("#b_rq").value = eb.requirements || ""; $("#b_s").value = eb.status; $("#bs").textContent = "Update Booking";
   }
@@ -509,11 +519,11 @@ views.add = async () => {
     const ci = $("#b_in").value, co = $("#b_out").value, g = $("#b_g").value.trim(), m = $("#be");
     if (!g || !ci || !co) return (m.textContent = "Guest name, check-in and check-out are required");
     if (new Date(co) <= new Date(ci)) return (m.textContent = "Check-out must be after check-in");
-    const payload = { ...(me.role === "admin" && $("#b_h") ? { heading: $("#b_h").value.trim() || "As Per Raju Sir Advice" } : {}), property_id: $("#b_p").value, check_in: new Date(ci).toISOString(), check_out: new Date(co).toISOString(), guest_name: g,
+    const payload = { ...(me.role === "admin" && $("#b_h") ? { heading: $("#b_h").value.trim() || "As Per Raju Sir Advice" } : {}), property_id: $("#b_p").value, extra_room_ids: [...document.querySelectorAll(".xrc:checked")].map(x => x.value), check_in: new Date(ci).toISOString(), check_out: new Date(co).toISOString(), guest_name: g,
       num_people: +$("#b_n").value || null, num_rooms: +$("#b_r").value || null, food: $("#b_f").value || null, alcohol: $("#b_a").value === "YES", notes: $("#b_t").value || null, purpose: $("#b_pv").value.trim() || null, total_visitors: +$("#b_tv").value || null, requirements: $("#b_rq").value.trim() || null, status: $("#b_s").value };
     const nid = eb ? null : uuid();
     const { error } = await (eb ? sb.from("bookings").update(payload).eq("id", eb.id) : sb.from("bookings").insert({ ...payload, id: nid }));
-    if (error) return (m.textContent = error.message.includes("no_overlap") ? "This property already has a confirmed booking in that period" : error.message);
+    if (error) return (m.textContent = error.message.startsWith("no_overlap:") ? error.message.replace("no_overlap: ", "") : error.message.includes("no_overlap") ? "This property already has a confirmed booking in that period" : error.message);
     pushEvent("booking", eb ? eb.id : nid);
     go("dashboard");
   };
